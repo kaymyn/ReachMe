@@ -1,5 +1,222 @@
-# REPORTER FUNCTIONS
-# Put Reporter functions here.
-# These functions are mainly FR 37 through FR 47.
-# Reporter contact information is optional.
-# Do not create a permanent reporterID.
+# reporter functions
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.database import get_connection
+from app.functions.common import clean_text, get_latest_sms_consent
+from app.functions.qr_codes import get_qr_status
+
+
+class QrUnavailableError(Exception):
+    def __init__(self, status: str):
+        self.status = status
+        messages = {
+            "not_found": "This QR code was not recognized.",
+            "replaced": "This QR code has been replaced by the vehicle owner.",
+            "inactive": "This QR code is no longer active.",
+        }
+        super().__init__(messages.get(status, "This QR code is not available."))
+
+
+# us 11 - public vehicle information for a scanned qr code
+# never includes owner phone, email, name, or internal ids
+def get_public_qr_info(qr_code: str):
+    result = get_qr_status(qr_code)
+
+    if result["status"] != "active":
+        raise QrUnavailableError(result["status"])
+
+    vehicle = result["vehicle"]
+    return {
+        "qrCode": qr_code,
+        "status": "active",
+        "vehicleName": vehicle["vehicleName"],
+        "licensePlate": vehicle["licensePlate"],
+        "bodyType": vehicle["bodyType"],
+        "color": vehicle["color"],
+    }
+
+
+# us 12-us 15 - collect the reporter's submission
+# fr 40-fr 53 - support categories, details, contact, and private submission
+class ReportSubmission(BaseModel):
+    qrCode: str = Field(min_length=1, max_length=128)
+    category: Literal[
+        "Hit-and-Run",
+        "Blocked Car",
+        "Break-In",
+        "Other",
+        "Lights",
+        "Self-Reported Damage",
+    ]
+    details: str | None = Field(default=None, max_length=2000)
+    reporterContact: str | None = Field(default=None, max_length=255)
+    reporterName: str | None = Field(default=None, max_length=100)
+    insuranceCompany: str | None = Field(default=None, max_length=100)
+    policyNumber: str | None = Field(default=None, max_length=60)
+    # random id from the browser so a retried or double-clicked submit
+    # creates only one report
+    submissionID: str | None = Field(
+        default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"
+    )
+
+    @field_validator(
+        "details", "reporterContact", "reporterName", "insuranceCompany", "policyNumber"
+    )
+    @classmethod
+    def strip_blank(cls, value):
+        return clean_text(value)
+
+    @model_validator(mode="after")
+    def check_self_reported_damage(self):
+        if self.category == "Self-Reported Damage":
+            if not self.reporterName or not self.reporterContact:
+                raise ValueError(
+                    "Name and contact information are required when reporting "
+                    "damage you caused"
+                )
+        else:
+            # insurance details only belong to self-reported damage
+            self.insuranceCompany = None
+            self.policyNumber = None
+        return self
+
+
+def _existing_submission(cursor, submission_id: str):
+    cursor.execute(
+        "SELECT report_id, category, created_at FROM reports WHERE submission_id = %s;",
+        (submission_id,),
+    )
+    return cursor.fetchone()
+
+
+def _public_receipt(report_id, category, created_at, duplicate=False):
+    return {
+        "reportID": report_id,
+        "category": category,
+        "createdAt": created_at,
+        "status": "received",
+        "duplicate": duplicate,
+    }
+
+
+# us 15 - submit a report and create a notification record
+# fr 48-fr 53 - connect the report to the vehicle owner notification
+def submit_report(report: ReportSubmission):
+    qr_result = get_qr_status(report.qrCode)
+
+    if qr_result["status"] != "active":
+        raise QrUnavailableError(qr_result["status"])
+
+    vehicle_id = qr_result["vehicle"]["vehicleID"]
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            if report.submissionID:
+                existing = _existing_submission(cursor, report.submissionID)
+                if existing is not None:
+                    return _public_receipt(*existing, duplicate=True)
+
+            cursor.execute(
+                """
+                INSERT INTO reports (
+                    vehicle_id,
+                    category,
+                    details,
+                    reporter_contact,
+                    reporter_name,
+                    insurance_company,
+                    policy_number,
+                    submission_id
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (submission_id) WHERE submission_id IS NOT NULL
+                DO NOTHING
+                RETURNING report_id, created_at;
+                """,
+                (
+                    vehicle_id,
+                    report.category,
+                    report.details,
+                    report.reporterContact,
+                    report.reporterName,
+                    report.insuranceCompany,
+                    report.policyNumber,
+                    report.submissionID,
+                ),
+            )
+
+            report_row = cursor.fetchone()
+
+            if report_row is None:
+                # a concurrent request with the same submission id won the race
+                connection.rollback()
+                existing = _existing_submission(cursor, report.submissionID)
+                return _public_receipt(*existing, duplicate=True)
+
+            report_id, report_created_at = report_row
+
+            queue_owner_notification(cursor, report_id, vehicle_id)
+            connection.commit()
+
+    return _public_receipt(report_id, report.category, report_created_at)
+
+
+# record a pending notification for the owner's chosen method
+# nothing is sent here: delivery needs an SMS/email provider (not configured),
+# so the record stays "pending" and is never reported as delivered
+def queue_owner_notification(cursor, report_id: int, vehicle_id: int):
+    cursor.execute(
+        """
+        SELECT
+            owner.owner_id,
+            owner.phone_number,
+            owner.email_address,
+            settings.notification_preference
+        FROM vehicles AS vehicle
+        JOIN owners AS owner
+            ON vehicle.owner_id = owner.owner_id
+        LEFT JOIN notification_settings AS settings
+            ON owner.owner_id = settings.owner_id
+        WHERE vehicle.vehicle_id = %s
+          AND owner.account_status = 'active';
+        """,
+        (vehicle_id,),
+    )
+
+    owner_row = cursor.fetchone()
+
+    if owner_row is None:
+        return None
+
+    owner_id, phone_number, email_address, notification_preference = owner_row
+
+    if notification_preference == "SMS":
+        # sms stays disabled until explicit consent is on record
+        if not get_latest_sms_consent(cursor, owner_id)["smsConsent"]:
+            return None
+        notification_contact = phone_number
+    elif notification_preference == "Email":
+        notification_contact = email_address
+    else:
+        return None
+
+    if not notification_contact:
+        return None
+
+    cursor.execute(
+        """
+        INSERT INTO notifications (
+            report_id,
+            owner_id,
+            notification_preference,
+            notification_contact
+        )
+        VALUES (%s, %s, %s, %s)
+        RETURNING notification_id;
+        """,
+        (report_id, owner_id, notification_preference, notification_contact),
+    )
+
+    return cursor.fetchone()[0]
