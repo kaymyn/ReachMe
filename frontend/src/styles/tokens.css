@@ -1,0 +1,32 @@
+/* ReachMe design tokens, taken from the Figma file */
+:root {
+  /* color */
+  --rm-brand: #7a9bbc;          /* hero background, primary action */
+  --rm-brand-strong: #3f607e;   /* links, info text */
+  --rm-brand-soft: #e6eef5;     /* info surface, "new" badge, disabled action */
+  --rm-surface: #ffffff;
+  --rm-canvas: #f2f5f7;         /* screen background */
+  --rm-border: #dfe5e9;
+  --rm-ink: #121d29;            /* primary text */
+  --rm-ink-muted: #697783;      /* secondary text */
+  --rm-ink-faint: #a0aeb8;      /* placeholders */
+  --rm-accent-soft: #eef3e6;    /* icon wells, guidance panels, "active" badge */
+  --rm-accent-ink: #263d2a;     /* text on accent-soft */
+  --rm-danger: #a34848;
+  --rm-danger-soft: #f8eeee;
+  --rm-focus: #3f607e;
+
+  /* type */
+  --rm-font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* shape */
+  --rm-radius-card: 18px;
+  --rm-radius-panel: 14px;
+  --rm-radius-icon: 12px;
+  --rm-radius-pill: 100px;
+
+  /* layout */
+  --rm-app-width: 430px;
+  --rm-gutter: 24px;
+  --rm-nav-height: 72px;
+}
