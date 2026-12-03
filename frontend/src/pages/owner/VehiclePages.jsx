@@ -210,7 +210,7 @@ export function ReportDetails() {
               )}
             </Card>
             <Guidance>
-              Only you can see this report. Private responses do not reveal your personal phone number or email address to the reporter.
+              Only you can see this report. Your personal phone number and email address are never shown to the reporter.
             </Guidance>
             <Alert>{actionError}</Alert>
             {current.status === 'new' ? (
@@ -218,19 +218,24 @@ export function ReportDetails() {
             ) : (
               <Button disabled>{`Viewed ${formatReportTime(current.viewedAt, ' at ')}`}</Button>
             )}
-            <Button variant="secondary" disabled aria-describedby="private-response-note">
-              Send a Private Response
-            </Button>
-            <p id="private-response-note" className="footnote">
-              Private responses need a messaging relay so your contact details stay hidden. No relay is configured yet,
-              so this option is unavailable.
-              {current.notification && ` Your ${current.notification.method} alert for this report is recorded as ${current.notification.status}; it has not been sent because no delivery provider is configured.`}
-            </p>
+            {current.notification && (
+              <p className="footnote">{notificationNote(current.notification)}</p>
+            )}
           </>
         )}
       </Content>
     </OwnerScreen>
   )
+}
+
+/** Plain-language delivery status of the owner's alert for a report. */
+function notificationNote({ method, status }) {
+  if (status === 'sent') return `Your ${method} alert for this report was sent.`
+  if (status === 'failed') return `Your ${method} alert for this report could not be delivered.`
+  if (status === 'dry_run') {
+    return `Your ${method} alert for this report was recorded in test mode and not actually sent.`
+  }
+  return `Your ${method} alert for this report is waiting to be sent.`
 }
 
 /** Figma "Vehicle Owner · Report History". Filters live in the URL. */
@@ -384,7 +389,19 @@ export function QrCodePage() {
         {error && <ErrorState title="QR code could not load" message={error.message} onRetry={reload} />}
         {data && (
           <>
-            <Card className="qr-card">
+            {active && (
+              <div className="qr-sticker print-only" aria-hidden="true">
+                <div className="qr-sticker__frame">
+                  <p className="qr-sticker__brand">ReachMe</p>
+                  <div className="qr-sticker__code">
+                    <img src={imageUrl} alt="" />
+                  </div>
+                  <p className="qr-sticker__cta">To Report an Issue</p>
+                  <p className="qr-sticker__hint">Scan with your phone camera</p>
+                </div>
+              </div>
+            )}
+            <Card className="qr-card no-print">
               <div className="qr-card__identity">
                 <div>
                   <p className="qr-card__name">{vehicle.displayName}</p>
@@ -401,7 +418,6 @@ export function QrCodePage() {
                 </div>
               )}
               {active && <p className="qr-card__url">{data.qrURL}</p>}
-              <p className="print-only footnote">Scan with your phone camera to report an issue with this vehicle.</p>
             </Card>
             <div className="no-print">
               {localOnly && (
@@ -414,8 +430,10 @@ export function QrCodePage() {
             <p className="body-text no-print">
               This QR code lets people report an issue with this vehicle without seeing your private contact information.
             </p>
-            <Alert tone="success">{message}</Alert>
-            {!confirming && <Alert>{actionError}</Alert>}
+            <div className="no-print">
+              <Alert tone="success">{message}</Alert>
+              {!confirming && <Alert>{actionError}</Alert>}
+            </div>
             <div className="qr-actions no-print">
               {active ? (
                 <>

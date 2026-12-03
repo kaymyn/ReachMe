@@ -11,7 +11,10 @@ Implemented:
 - Owner dashboard, report notifications, report details, vehicle-scoped report history, QR code download/print/replace, account and vehicle settings
 - Session-cookie authentication with ownership checks on every owner endpoint
 
-Not connected yet (no provider credentials): sending SMS/email alerts, private responses to reporters, and password reset by email/text. Alerts are recorded as `pending` and are never shown as delivered.
+- Owner alerts by email (Resend or Brevo HTTPS API) and SMS (Twilio). Each alert is stored as `sent`, `failed`, or `dry_run`; without provider keys it is a dry run (logged, not sent) and is never shown as delivered
+- Demo mode (`DEMO_MODE=true`): owner pages open without logging in, as one demo owner with one demo vehicle
+
+Not connected yet: password reset by email/text. SMS stays in dry run until a Twilio number is configured and `SMS_DRY_RUN=false`.
 
 ## Technologies
 
@@ -195,6 +198,84 @@ Frontend (`frontend/.env.local`, optional, see `frontend/.env.example`):
 `VITE_API_BASE_URL` (empty = same origin) and `REACHME_API_PROXY_TARGET`
 (dev proxy target). Never put secrets in `VITE_*` variables; they are bundled
 into the browser code.
+
+## Demo Mode
+
+Set `DEMO_MODE=true` on the backend. Visitors without a session are treated as
+a single demo owner (created automatically on first use, flagged `is_demo`,
+with one demo vehicle and an active QR code), so `/` opens the dashboard. The
+login, registration and session code is unchanged and still works; a real
+logged-in session always takes precedence. The demo owner has no password, so
+nobody can log in as it. Reporter pages are public in every mode.
+
+Demo notifications go to `DEMO_OWNER_EMAIL` / `DEMO_OWNER_PHONE`.
+
+Anyone who opens the deployed site can see and change the demo owner's
+dashboard and settings. Do not use real personal data for the demo owner
+beyond an inbox you are happy to receive test alerts in.
+
+## Notifications
+
+Code: `backend/app/notifications/` (`config.py` env vars, `email.py`, `sms.py`,
+`dispatcher.py`). A report is saved first; the owner's alert is sent afterwards
+(FastAPI background task), so a provider outage never loses a report. Alerts
+contain the category, vehicle name and a link to the report. Reporter contact
+details are never put in an alert.
+
+| Variable | Purpose |
+| --- | --- |
+| `EMAIL_PROVIDER` | `resend` (default) or `brevo` |
+| `EMAIL_API_KEY` | Provider API key. Empty = dry run |
+| `EMAIL_FROM`, `EMAIL_FROM_NAME` | Sender. Resend without your own domain: `onboarding@resend.dev`, which can only send to your Resend account's email |
+| `EMAIL_DRY_RUN` | `true` to log instead of sending |
+| `SMS_DRY_RUN` | Default `true`. Real texts need `false` plus the Twilio values |
+| `SMS_PROVIDER` | `twilio` |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Twilio credentials and sending number |
+| `SMS_DEFAULT_COUNTRY_CODE` | Added to 10-digit numbers (default `1`) |
+
+SMS needs a Twilio account with a phone number. A free trial can only text
+phone numbers you have verified in Twilio, prefixes messages with a trial
+notice, and US numbers also require A2P 10DLC registration. Sending to the
+public requires upgrading the account (a payment method). Until then, leave
+`SMS_DRY_RUN=true`.
+
+## Deployment (free tiers)
+
+- Database: **Supabase Free** PostgreSQL. Copy the **Session pooler**
+  connection string (Render's free tier has no IPv6, and Supabase's direct
+  connection is IPv6-only) and add `?sslmode=require`.
+- Backend: **Render Free web service** from `render.yaml` (`plan: free`, no
+  database). The start command runs `python -m app.migrate`, which creates the
+  base tables on an empty database and applies additive migrations. It never
+  drops data.
+- Frontend: **Vercel Hobby**, root directory `frontend` (`frontend/vercel.json`
+  sends every path, including `/report/<token>`, to the React app).
+
+Render (backend) environment:
+
+```
+DATABASE_URL=postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
+PUBLIC_APP_URL=https://<your-app>.vercel.app
+CORS_ORIGINS=https://<your-app>.vercel.app
+DEMO_MODE=true
+DEMO_OWNER_EMAIL=<inbox that receives demo alerts>
+COOKIE_SECURE=true
+COOKIE_SAMESITE=none
+EMAIL_PROVIDER=resend
+EMAIL_API_KEY=<Resend API key>
+EMAIL_FROM=onboarding@resend.dev
+SMS_DRY_RUN=true
+PYTHON_VERSION=3.12.10
+```
+
+Vercel (frontend) environment:
+
+```
+VITE_API_BASE_URL=https://<your-service>.onrender.com
+```
+
+QR codes encode `PUBLIC_APP_URL/report/<random token>`. Set `PUBLIC_APP_URL`
+before printing codes. A code created with another address must be replaced.
 
 ## Testing a QR Code on a Physical Phone
 

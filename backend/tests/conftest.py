@@ -8,6 +8,11 @@ import pytest
 TEST_DB = os.environ.get("REACHME_TEST_DB", "reachme_test")
 os.environ["POSTGRES_DB"] = TEST_DB
 os.environ.setdefault("PUBLIC_APP_URL", "http://reachme.test")
+# hosted-database and provider settings from .env must never apply to tests
+os.environ.pop("DATABASE_URL", None)
+os.environ["DEMO_MODE"] = "false"
+os.environ["EMAIL_API_KEY"] = ""
+os.environ["SMS_DRY_RUN"] = "true"
 
 if not TEST_DB.endswith("_test"):
     raise RuntimeError("Refusing to run tests against a database not named *_test")

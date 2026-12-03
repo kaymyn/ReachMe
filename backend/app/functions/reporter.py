@@ -1,11 +1,13 @@
 # reporter functions
-from typing import Literal
+from secrets import token_urlsafe
+from typing import Callable, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.database import get_connection
 from app.functions.common import clean_text, get_latest_sms_consent
 from app.functions.qr_codes import get_qr_status
+from app.notifications import deliver_notification
 
 
 class QrUnavailableError(Exception):
@@ -85,15 +87,16 @@ class ReportSubmission(BaseModel):
 
 def _existing_submission(cursor, submission_id: str):
     cursor.execute(
-        "SELECT report_id, category, created_at FROM reports WHERE submission_id = %s;",
+        "SELECT submission_id, category, created_at FROM reports WHERE submission_id = %s;",
         (submission_id,),
     )
     return cursor.fetchone()
 
 
-def _public_receipt(report_id, category, created_at, duplicate=False):
+# the reporter gets an opaque reference, never the internal report id
+def _public_receipt(reference, category, created_at, duplicate=False):
     return {
-        "reportID": report_id,
+        "reference": reference,
         "category": category,
         "createdAt": created_at,
         "status": "received",
@@ -103,13 +106,18 @@ def _public_receipt(report_id, category, created_at, duplicate=False):
 
 # us 15 - submit a report and create a notification record
 # fr 48-fr 53 - connect the report to the vehicle owner notification
-def submit_report(report: ReportSubmission):
+# schedule(fn, *args) runs delivery after the response (FastAPI background
+# task); without it, delivery runs inline once the report is committed
+def submit_report(report: ReportSubmission, schedule: Callable | None = None):
     qr_result = get_qr_status(report.qrCode)
 
     if qr_result["status"] != "active":
         raise QrUnavailableError(qr_result["status"])
 
     vehicle_id = qr_result["vehicle"]["vehicleID"]
+    # every report gets an opaque reference; the browser's id is reused so a
+    # retried submit is recognised as the same report
+    reference = report.submissionID or token_urlsafe(18)
 
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -143,7 +151,7 @@ def submit_report(report: ReportSubmission):
                     report.reporterName,
                     report.insuranceCompany,
                     report.policyNumber,
-                    report.submissionID,
+                    reference,
                 ),
             )
 
@@ -152,20 +160,24 @@ def submit_report(report: ReportSubmission):
             if report_row is None:
                 # a concurrent request with the same submission id won the race
                 connection.rollback()
-                existing = _existing_submission(cursor, report.submissionID)
+                existing = _existing_submission(cursor, reference)
                 return _public_receipt(*existing, duplicate=True)
 
             report_id, report_created_at = report_row
 
-            queue_owner_notification(cursor, report_id, vehicle_id)
+            notification_id = queue_owner_notification(cursor, report_id, vehicle_id)
             connection.commit()
 
-    return _public_receipt(report_id, report.category, report_created_at)
+    # sent only after the commit, so a provider failure never loses the report
+    if notification_id is not None:
+        (schedule or (lambda fn, *args: fn(*args)))(deliver_notification, notification_id)
+
+    return _public_receipt(reference, report.category, report_created_at)
 
 
 # record a pending notification for the owner's chosen method
-# nothing is sent here: delivery needs an SMS/email provider (not configured),
-# so the record stays "pending" and is never reported as delivered
+# app.notifications delivers it and stores the result: sent, failed, or
+# dry_run (built and logged but deliberately not sent)
 def queue_owner_notification(cursor, report_id: int, vehicle_id: int):
     cursor.execute(
         """

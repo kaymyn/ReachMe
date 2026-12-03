@@ -134,7 +134,7 @@ try {
   check(true, 'report details text shown')
   check(await page.getByText('jamie@example.net').isVisible(), 'reporter-provided contact shown to owner')
   check(await page.getByText(/Unread/).isVisible(), 'status reads Unread')
-  check(await page.getByRole('button', { name: 'Send a Private Response' }).isDisabled(), 'private response is disabled (no relay)')
+  check(await page.getByRole('button', { name: /Private Response/i }).count() === 0, 'no private response option')
   await shot(page, 'o9-details')
   await page.getByRole('button', { name: 'Mark as Viewed' }).click()
   await page.getByText(/· Viewed/).waitFor()
@@ -202,7 +202,13 @@ try {
 
   console.log('Cross-owner report access is blocked')
   const other = await seedOwner()
-  const otherReport = await (await publicReport(other.qr.qrCode, 'Other')).json()
+  const receipt = await (await publicReport(other.qr.qrCode, 'Other')).json()
+  check(!('reportID' in receipt) && Boolean(receipt.reference), 'reporter receipt has no internal report id')
+  // the other owner looks up their own report id; this owner must not open it
+  const otherHistory = await (await fetch(`${BASE_URL}/api/vehicles/${other.vehicle.vehicleID}/reports`, {
+    headers: { Cookie: other.cookie },
+  })).json()
+  const otherReport = otherHistory.reports[0]
   page.expectedStatuses = [404]
   await page.goto(`${BASE_URL}/reports/${otherReport.reportID}`)
   await page.getByText('Report not found').waitFor()
