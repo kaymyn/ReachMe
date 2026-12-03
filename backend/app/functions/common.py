@@ -41,6 +41,26 @@ def cookie_is_secure():
     return os.getenv("COOKIE_SECURE", "false").lower() in ("1", "true", "yes")
 
 
+def cookie_samesite():
+    # "none" is needed when the frontend and API are on different sites
+    # (e.g. Vercel + Render); browsers only accept it together with Secure
+    value = os.getenv("COOKIE_SAMESITE", "lax").strip().lower()
+    if value == "none" and not cookie_is_secure():
+        return "lax"
+    return value if value in ("lax", "strict", "none") else "lax"
+
+
+def get_cors_origins():
+    # browser origins allowed to call the API (comma-separated); the public
+    # app URL is always included
+    origins = {get_public_app_url()}
+    for name in ("CORS_ORIGINS", "ALLOWED_ORIGINS"):
+        origins.update(
+            o.strip().rstrip("/") for o in os.getenv(name, "").split(",") if o.strip()
+        )
+    return sorted(origins)
+
+
 def build_report_url(qr_token: str):
     return f"{get_public_app_url()}/report/{qr_token}"
 
@@ -216,13 +236,15 @@ def set_session_cookie(response, token: str):
         max_age=int(SESSION_LIFETIME.total_seconds()),
         httponly=True,
         secure=cookie_is_secure(),
-        samesite="lax",
+        samesite=cookie_samesite(),
         path="/",
     )
 
 
 def clear_session_cookie(response):
-    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME, path="/", secure=cookie_is_secure(), samesite=cookie_samesite()
+    )
 
 
 def get_owner_for_token(token: str | None):
@@ -246,12 +268,23 @@ def get_owner_for_token(token: str | None):
     return row[0] if row else None
 
 
+# the logged-in owner, or in DEMO_MODE the demo owner when nobody is logged in
+def get_current_owner_id(token: str | None):
+    owner_id = get_owner_for_token(token)
+    if owner_id is None:
+        from app.functions.demo_mode import get_demo_owner_id, is_demo_mode
+
+        if is_demo_mode():
+            owner_id = get_demo_owner_id()
+    return owner_id
+
+
 # FastAPI dependency: the authenticated owner's id, or 401
 def require_owner(
     request: Request,
     reachme_session: str | None = Cookie(default=None),
 ):
-    owner_id = get_owner_for_token(reachme_session)
+    owner_id = get_current_owner_id(reachme_session)
     if owner_id is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -266,9 +299,7 @@ def origin_is_allowed(request: Request):
     origin = request.headers.get("origin")
     if origin is None:
         return True
-    allowed = {get_public_app_url(), str(request.base_url).rstrip("/")}
-    extra = os.getenv("ALLOWED_ORIGINS", "")
-    allowed.update(o.strip().rstrip("/") for o in extra.split(",") if o.strip())
+    allowed = {str(request.base_url).rstrip("/"), *get_cors_origins()}
     if not cookie_is_secure():
         # local development: the owner may browse at localhost while QR codes
         # use a LAN address for phones

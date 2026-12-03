@@ -9,7 +9,11 @@ from tests.conftest import make_client
 def submit(client, qr, category="Other", **extra):
     r = client.post("/api/reports", json={"qrCode": qr, "category": category, **extra})
     assert r.status_code == 201, r.text
-    return r.json()["reportID"]
+    # reporters only get an opaque reference; find the internal id server-side
+    with get_connection() as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT report_id FROM reports WHERE submission_id = %s;",
+                       (r.json()["reference"],))
+        return cursor.fetchone()[0]
 
 
 # --- registration and login -------------------------------------------------
@@ -198,8 +202,8 @@ def test_notification_records_respect_consent(client, owner_factory):
     c.post(f"/api/owners/{oid}/notification-preferences", json={"notificationPreference": "SMS"})
     rid = submit(client, owner["qr"]["qrCode"])
     details = c.get(f"/api/reports/{rid}").json()
-    # queued, never claimed as delivered (no provider configured)
-    assert details["notification"]["status"] == "pending"
+    # sms dry run (the test default): recorded, never claimed as delivered
+    assert details["notification"]["status"] == "dry_run"
     assert details["notification"]["method"] == "SMS"
     # email preference impossible without an email
     assert c.post(f"/api/owners/{oid}/notification-preferences",

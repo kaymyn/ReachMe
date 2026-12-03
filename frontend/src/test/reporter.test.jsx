@@ -84,7 +84,7 @@ describe('reporter flow', () => {
     mockApi((body) => {
       bodies.push(body)
       return new Promise((resolve) => { resolveSubmit = () => resolve(json(201, {
-        reportID: 7, category: body.category, createdAt: '2026-11-30T10:00:00Z', status: 'received', duplicate: false,
+        reference: 'ref-7', category: body.category, createdAt: '2026-11-30T10:00:00Z', status: 'received', duplicate: false,
       })) })
     })
     renderFlow()
@@ -109,7 +109,7 @@ describe('reporter flow', () => {
     mockApi((body) => {
       bodies.push(body)
       if (fail) return json(500, { detail: 'boom' })
-      return json(201, { reportID: 1, category: body.category, createdAt: '', status: 'received', duplicate: false })
+      return json(201, { reference: 'ref-1', category: body.category, createdAt: '', status: 'received', duplicate: false })
     })
     renderFlow()
     await user.click(await screen.findByRole('button', { name: /Break-In/ }))

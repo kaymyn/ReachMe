@@ -2,14 +2,16 @@
 # routes only translate HTTP to the functions modules; logic lives in app/functions
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.database import get_connection
 from app.functions.common import (
     SESSION_COOKIE_NAME,
     clear_session_cookie,
-    get_owner_for_token,
+    get_cors_origins,
+    get_current_owner_id,
     get_public_app_url,
     origin_is_allowed,
     require_owner,
@@ -78,6 +80,18 @@ async def api_security_headers(request: Request, call_next):
         response.headers.setdefault("Cache-Control", "no-store")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
     return response
+
+
+# the deployed frontend (Vercel) calls the API (Render) from another origin.
+# added after the origin check so CORS headers wrap every response, including
+# that check's 403s
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_cors_origins(),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_headers=["Accept", "Content-Type"],
+)
 
 
 @app.exception_handler(QrUnavailableError)
@@ -163,8 +177,9 @@ def report_page(qrCode: str, request: Request):
 
 # report submission routes
 @app.post("/api/reports", status_code=201)
-def create_report(report: ReportSubmission):
-    return submit_report(report)
+def create_report(report: ReportSubmission, background_tasks: BackgroundTasks):
+    # the owner alert is sent after the response so reporters never wait on it
+    return submit_report(report, schedule=background_tasks.add_task)
 
 
 # ---------------------------------------------------------------------------
@@ -195,9 +210,10 @@ def owner_logout(request: Request, response: Response):
 
 # anonymous visitors get {"owner": null} rather than a 401 so that simply
 # opening the login page does not log an error; owner data still needs a session
+# (in DEMO_MODE, visitors without a session get the demo owner)
 @app.get("/api/auth/session")
 def owner_session(request: Request):
-    owner_id = get_owner_for_token(request.cookies.get(SESSION_COOKIE_NAME))
+    owner_id = get_current_owner_id(request.cookies.get(SESSION_COOKIE_NAME))
     return {"owner": get_owner_profile(owner_id) if owner_id is not None else None}
 
 

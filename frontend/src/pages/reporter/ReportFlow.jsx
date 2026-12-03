@@ -400,13 +400,13 @@ export function ThankYou() {
   useTitle('Thanks for reporting')
 
   useEffect(() => {
-    if (!receipt?.reportID) return
+    if (!receipt?.reference) return
     // report confirmed: start the next report fresh (new submission id)
     resetDraft()
     sessionStorage.removeItem(receiptKey(qrCode))
   }, [receipt, qrCode, resetDraft])
 
-  if (!receipt?.reportID) return <Navigate to={`/report/${qrCode}`} replace />
+  if (!receipt?.reference) return <Navigate to={`/report/${qrCode}`} replace />
 
   return (
     <main className="thanks" aria-labelledby="thanks-title">

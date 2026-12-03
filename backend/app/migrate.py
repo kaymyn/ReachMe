@@ -4,6 +4,7 @@
 from app.database import ROOT_DIR, get_connection
 
 MIGRATIONS_DIR = ROOT_DIR / "database" / "migrations"
+INIT_SQL = ROOT_DIR / "database" / "init.sql"
 
 
 def apply_migrations(verbose: bool = True):
@@ -11,6 +12,14 @@ def apply_migrations(verbose: bool = True):
 
     with get_connection() as connection:
         with connection.cursor() as cursor:
+            # a brand-new hosted database (e.g. Supabase) has no base tables yet;
+            # docker runs init.sql automatically, hosted databases do not.
+            # existing databases are never touched by this step.
+            cursor.execute("SELECT to_regclass('public.owners');")
+            if cursor.fetchone()[0] is None:
+                cursor.execute(INIT_SQL.read_text(encoding="utf-8"))
+                applied_now.append(INIT_SQL.name)
+
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS schema_migrations (

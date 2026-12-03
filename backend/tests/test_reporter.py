@@ -14,6 +14,13 @@ def assert_no_private_data(payload: dict, owner: dict):
     assert "vehicleid" not in text
 
 
+def only_report_id(owner):
+    # the reporter never receives the internal id; the owner looks it up
+    history = owner["client"].get(f"/api/vehicles/{owner['vehicle']['vehicleID']}/reports").json()
+    assert len(history["reports"]) == 1
+    return history["reports"][0]["reportID"]
+
+
 def test_valid_qr_resolves_to_correct_vehicle(client, owner_factory):
     first = owner_factory(plate="AAA111", vehicle_name="Silver Sedan")
     second = owner_factory(plate="BBB222", vehicle_name="Blue Truck")
@@ -86,7 +93,7 @@ def test_report_with_optional_contact_and_details(client, owner_factory):
         "details": "  Headlights left on  ", "reporterContact": "witness@example.net",
     })
     assert r.status_code == 201
-    details = owner["client"].get(f"/api/reports/{r.json()['reportID']}").json()
+    details = owner["client"].get(f"/api/reports/{only_report_id(owner)}").json()
     assert details["details"] == "Headlights left on"
     assert details["reporterContact"] == "witness@example.net"
     assert details["category"] == "Lights"
@@ -112,7 +119,7 @@ def test_self_reported_damage_requires_name_and_contact(client, owner_factory):
         "insuranceCompany": "Acme Mutual", "policyNumber": "PN-1",
     })
     assert r.status_code == 201
-    details = owner["client"].get(f"/api/reports/{r.json()['reportID']}").json()
+    details = owner["client"].get(f"/api/reports/{only_report_id(owner)}").json()
     assert details["insuranceCompany"] == "Acme Mutual" and details["policyNumber"] == "PN-1"
 
 
@@ -121,7 +128,7 @@ def test_insurance_fields_ignored_for_other_categories(client, owner_factory):
     r = client.post("/api/reports", json={
         "qrCode": owner["qr"]["qrCode"], "category": "Other", "policyNumber": "X",
     })
-    details = owner["client"].get(f"/api/reports/{r.json()['reportID']}").json()
+    details = owner["client"].get(f"/api/reports/{only_report_id(owner)}").json()
     assert details["policyNumber"] is None
 
 
@@ -141,7 +148,7 @@ def test_duplicate_submission_id_creates_one_report(client, owner_factory):
     first = client.post("/api/reports", json=payload)
     second = client.post("/api/reports", json=payload)
     assert first.status_code == 201 and second.status_code == 201
-    assert first.json()["reportID"] == second.json()["reportID"]
+    assert first.json()["reference"] == second.json()["reference"]
     assert second.json()["duplicate"] is True
     with get_connection() as connection, connection.cursor() as cursor:
         cursor.execute("SELECT COUNT(*) FROM reports;")

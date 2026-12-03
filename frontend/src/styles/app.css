@@ -1579,6 +1579,74 @@
   display: none;
 }
 
+/* Printed sticker: 4in x ~5.2in overall, well under 7in in either direction. */
+@media print {
+  @page { margin: 0.5in; }
+  .qr-sticker.print-only {
+    display: flex !important;
+    justify-content: center;
+    padding-top: 0.25in;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+.qr-sticker__frame {
+  box-sizing: border-box;
+  width: 4in;
+  padding: 0.3in 0.3in 0.25in;
+  border: 0.06in solid var(--rm-brand-strong);
+  border-radius: 0.3in;
+  background: #fff;
+  font-family: var(--rm-font);
+  text-align: center;
+  break-inside: avoid;
+}
+
+.qr-sticker__brand {
+  margin: 0 0 0.15in;
+  font-size: 34pt;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--rm-brand-strong);
+}
+
+.qr-sticker__code {
+  width: 3in;
+  height: 3in;
+  margin: 0 auto;
+  padding: 0.1in;
+  box-sizing: border-box;
+  border: 0.02in solid var(--rm-brand);
+  border-radius: 0.15in;
+}
+
+.qr-sticker__code img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.qr-sticker__cta {
+  margin: 0.18in 0 0;
+  padding: 0.08in 0.2in;
+  display: inline-block;
+  border-radius: 999px;
+  background: var(--rm-brand-strong);
+  color: #fff;
+  font-size: 18pt;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.qr-sticker__hint {
+  margin: 0.1in 0 0;
+  font-size: 10pt;
+  color: var(--rm-ink-muted);
+}
+
 /* ---------- vehicle illustrations ---------- */
 .car-art {
   display: block;
