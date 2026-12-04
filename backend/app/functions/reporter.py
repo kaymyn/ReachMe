@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.database import get_connection
 from app.functions.common import clean_text, get_latest_sms_consent
+from app.functions.demo_mode import demo_notification_email
 from app.functions.qr_codes import get_qr_status
 from app.notifications import deliver_notification
 
@@ -185,7 +186,8 @@ def queue_owner_notification(cursor, report_id: int, vehicle_id: int):
             owner.owner_id,
             owner.phone_number,
             owner.email_address,
-            settings.notification_preference
+            settings.notification_preference,
+            owner.is_demo
         FROM vehicles AS vehicle
         JOIN owners AS owner
             ON vehicle.owner_id = owner.owner_id
@@ -202,7 +204,7 @@ def queue_owner_notification(cursor, report_id: int, vehicle_id: int):
     if owner_row is None:
         return None
 
-    owner_id, phone_number, email_address, notification_preference = owner_row
+    owner_id, phone_number, email_address, notification_preference, is_demo = owner_row
 
     if notification_preference == "SMS":
         # sms stays disabled until explicit consent is on record
@@ -211,6 +213,10 @@ def queue_owner_notification(cursor, report_id: int, vehicle_id: int):
         notification_contact = phone_number
     elif notification_preference == "Email":
         notification_contact = email_address
+        if is_demo:
+            # the demo owner's stored address is set once at creation and can
+            # be edited by any demo visitor; DEMO_OWNER_EMAIL decides
+            notification_contact = demo_notification_email() or email_address
     else:
         return None
 

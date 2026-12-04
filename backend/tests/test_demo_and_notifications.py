@@ -280,3 +280,95 @@ def test_cors_rejects_unknown_origin(client):
         "Origin": "https://evil.example", "Access-Control-Request-Method": "POST",
     })
     assert "access-control-allow-origin" not in r.headers
+
+
+# ---------------------------------------------------------------------------
+# demo owner alerts follow DEMO_OWNER_EMAIL (production: vehicle 2 / owner 2)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def live_resend(monkeypatch, captured_posts):
+    monkeypatch.setenv("EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("EMAIL_API_KEY", "re_test_key")
+    monkeypatch.setenv("EMAIL_FROM", "alerts@reachme.test")
+    return captured_posts
+
+
+def _seed_production_layout(owner_factory, monkeypatch, first_demo_email):
+    # owner 1 / vehicle 1 is a registered account; the demo owner is created
+    # afterwards, so it is owner 2 with vehicle 2, as in production
+    owner_factory(vehicle_name="Someone Else's Car")
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("DEMO_OWNER_EMAIL", first_demo_email)
+    demo = make_client()
+    owner = demo.get("/api/auth/session").json()["owner"]
+    assert owner["ownerID"] == 2
+    assert owner["vehicles"][0]["vehicleID"] == 2
+    return demo, owner
+
+
+def _trace_vehicle_2():
+    # report -> qr code -> vehicle -> owner -> preference -> recipient
+    with get_connection() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT r.vehicle_id, qr.vehicle_id, v.owner_id, s.notification_preference,
+                   n.notification_contact
+            FROM reports r
+            JOIN qr_codes qr ON qr.vehicle_id = r.vehicle_id AND qr.qr_status = 'active'
+            JOIN vehicles v ON v.vehicle_id = r.vehicle_id
+            JOIN notification_settings s ON s.owner_id = v.owner_id
+            JOIN notifications n ON n.report_id = r.report_id
+            WHERE r.vehicle_id = 2;
+            """
+        )
+        return cursor.fetchall()
+
+
+def test_vehicle_2_alert_goes_to_current_demo_owner_email(
+    owner_factory, live_resend, monkeypatch
+):
+    demo, owner = _seed_production_layout(owner_factory, monkeypatch, "old-inbox@example.com")
+    # the inbox is changed in Render after the demo owner already exists
+    monkeypatch.setenv("DEMO_OWNER_EMAIL", "Owner-Inbox@Example.com ")
+
+    # a report arrives before anyone reopens the owner pages
+    token = demo.get("/api/vehicles/2/qr").json()["qrCode"]
+    r = make_client().post("/api/reports", json={"qrCode": token, "category": "Lights"})
+    assert r.status_code == 201
+
+    assert [call["json_body"]["to"] for call in live_resend] == [["owner-inbox@example.com"]]
+    assert _trace_vehicle_2() == [(2, 2, 2, "Email", "owner-inbox@example.com")]
+    # the stored copy was refreshed too, so the settings page shows the real recipient
+    assert demo.get("/api/auth/session").json()["owner"]["emailAddress"] == "owner-inbox@example.com"
+
+
+def test_vehicle_2_saved_preference_then_report_uses_demo_owner_email(
+    owner_factory, live_resend, monkeypatch
+):
+    demo, owner = _seed_production_layout(owner_factory, monkeypatch, "owner-inbox@example.com")
+    # a demo visitor edits the demo account's email in settings
+    assert demo.patch("/api/owners/me", json={"emailAddress": "visitor@example.org"}).status_code == 200
+    r = demo.post("/api/owners/2/notification-preferences", json={"notificationPreference": "Email"})
+    assert r.status_code == 200
+
+    token = demo.get("/api/vehicles/2/qr").json()["qrCode"]
+    assert make_client().post("/api/reports", json={"qrCode": token, "category": "Lights"}).status_code == 201
+
+    # alerts never follow an anonymous visitor's edit
+    assert [call["json_body"]["to"] for call in live_resend] == [["owner-inbox@example.com"]]
+    assert _trace_vehicle_2() == [(2, 2, 2, "Email", "owner-inbox@example.com")]
+
+
+def test_demo_email_never_taken_from_a_registered_owner(owner_factory, monkeypatch, live_resend):
+    real = owner_factory(email="shared@example.com")
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("DEMO_OWNER_EMAIL", "first@example.com")
+    demo = make_client()
+    demo.get("/api/auth/session")
+    monkeypatch.setenv("DEMO_OWNER_EMAIL", "shared@example.com")
+
+    owner = demo.get("/api/auth/session").json()["owner"]
+    assert owner["emailAddress"] == "first@example.com"
+    session = real["client"].get("/api/auth/session").json()["owner"]
+    assert session["emailAddress"] == "shared@example.com"
