@@ -85,7 +85,18 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="ReachMe API", lifespan=lifespan)
+# FastAPI's native OpenTelemetry instrumentation is disabled: in production it
+# crashed every request (TypeError from opentelemetry's get_logger signature).
+app = FastAPI(
+    title="ReachMe API",
+    lifespan=lifespan,
+    telemetry={
+        "tracing": False,
+        "metrics": False,
+        "logs": False,
+        "operation_spans": False,
+    },
+)
 
 
 # ---------------------------------------------------------------------------
