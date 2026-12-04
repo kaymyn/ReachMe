@@ -1,0 +1,59 @@
+# Render Blueprint: one FREE web service for the FastAPI backend.
+# No database is created here on purpose: PostgreSQL lives on Supabase Free
+# (Render's free PostgreSQL expires). plan: free never adds a payment method.
+services:
+  - type: web
+    name: reachme-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # creates missing tables and applies additive migrations (never drops
+    # data), then starts the API. the API also runs the same idempotent
+    # migration on startup, so a service whose dashboard start command is
+    # just "uvicorn ..." still gets its tables.
+    startCommand: python -m app.migrate && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      # secrets / per-deployment values: entered in the Render dashboard
+      - key: DATABASE_URL
+        sync: false
+      # Vercel production domain: QR codes open it, and it may call the API
+      - key: PUBLIC_APP_URL
+        value: https://reachme-ten.vercel.app
+      - key: CORS_ORIGINS
+        value: https://reachme-ten.vercel.app
+      # optional: also allow Vercel preview/deployment URLs, e.g.
+      # ^https://reachme-[a-z0-9-]+-<your-vercel-team>\.vercel\.app$
+      - key: CORS_ORIGIN_REGEX
+        sync: false
+      # keep FastAPI from auto-configuring OpenTelemetry exporters
+      - key: FASTAPI_OTEL_AUTO_CONFIGURE
+        value: "false"
+      - key: RUN_MIGRATIONS_ON_STARTUP
+        value: "true"
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_OWNER_EMAIL
+        sync: false
+      - key: DEMO_OWNER_PHONE
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: none
+      - key: EMAIL_PROVIDER
+        value: resend
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: onboarding@resend.dev
+      - key: EMAIL_FROM_NAME
+        value: ReachMe
+      - key: SMS_PROVIDER
+        value: twilio
+      - key: SMS_DRY_RUN
+        value: "true"

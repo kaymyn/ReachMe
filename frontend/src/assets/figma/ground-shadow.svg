@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="348" height="49" viewBox="0 0 348 49" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Vehicle ground shadow" filter="url(#filter0_f_0_29)">
+<ellipse cx="174" cy="24.5" rx="160" ry="10.5" fill="#080F16"/>
+</g>
+<defs>
+<filter id="filter0_f_0_29" x="0" y="0" width="348" height="49" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="7" result="effect1_foregroundBlur_0_29"/>
+</filter>
+</defs>
+</svg>
