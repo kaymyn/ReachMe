@@ -30,6 +30,9 @@ services:
       # ^https://reachme-[a-z0-9-]+-<your-vercel-team>\.vercel\.app$
       - key: CORS_ORIGIN_REGEX
         sync: false
+      # keep FastAPI from auto-configuring OpenTelemetry exporters
+      - key: FASTAPI_OTEL_AUTO_CONFIGURE
+        value: "false"
       - key: RUN_MIGRATIONS_ON_STARTUP
         value: "true"
       - key: DEMO_MODE
