@@ -1,4 +1,5 @@
-CREATE TABLE owners (
+-- base schema. idempotent: safe on an existing database (never drops data)
+CREATE TABLE IF NOT EXISTS owners (
     owner_id SERIAL PRIMARY KEY,
     phone_number VARCHAR(20) NOT NULL UNIQUE,
     email_address VARCHAR(255) UNIQUE,
@@ -6,7 +7,7 @@ CREATE TABLE owners (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE vehicles (
+CREATE TABLE IF NOT EXISTS vehicles (
     vehicle_id SERIAL PRIMARY KEY,
     owner_id INTEGER NOT NULL REFERENCES owners(owner_id),
     license_plate VARCHAR(20) NOT NULL UNIQUE,
@@ -14,7 +15,7 @@ CREATE TABLE vehicles (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE qr_codes (
+CREATE TABLE IF NOT EXISTS qr_codes (
     qr_id SERIAL PRIMARY KEY,
     vehicle_id INTEGER NOT NULL REFERENCES vehicles(vehicle_id),
     qr_code TEXT NOT NULL UNIQUE,
@@ -23,6 +24,6 @@ CREATE TABLE qr_codes (
     deactivated_at TIMESTAMPTZ
 );
 
-CREATE UNIQUE INDEX one_active_qr_per_vehicle
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_qr_per_vehicle
 ON qr_codes(vehicle_id)
 WHERE qr_status = 'active';

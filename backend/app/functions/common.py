@@ -9,6 +9,7 @@ import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 from fastapi import Cookie, HTTPException, Request, status
 
@@ -34,7 +35,8 @@ REPORT_CATEGORIES = (
 
 def get_public_app_url():
     # base URL that printed QR codes point at; must be reachable from phones
-    return os.getenv("PUBLIC_APP_URL", "http://localhost:5173").rstrip("/")
+    value = os.getenv("PUBLIC_APP_URL", "").strip().strip("'\"").strip()
+    return (value or "http://localhost:5173").rstrip("/")
 
 
 def cookie_is_secure():
@@ -50,15 +52,50 @@ def cookie_samesite():
     return value if value in ("lax", "strict", "none") else "lax"
 
 
+def normalize_origin(value: str | None):
+    # browsers send an Origin as scheme://host[:port] in lower case with no
+    # path; reduce configured values (which may be pasted with quotes, a
+    # trailing slash, a path, or capitals) to exactly that form
+    value = (value or "").strip().strip("'\"").strip()
+    if not value:
+        return None
+    parts = urlsplit(value if "://" in value else f"https://{value}")
+    if not parts.scheme or not parts.netloc:
+        return None
+    return f"{parts.scheme.lower()}://{parts.netloc.lower()}"
+
+
 def get_cors_origins():
-    # browser origins allowed to call the API (comma-separated); the public
-    # app URL is always included
-    origins = {get_public_app_url()}
+    # browser origins allowed to call the API: CORS_ORIGINS (comma or space
+    # separated) plus the public app URL. ALLOWED_ORIGINS is the older name.
+    origins = {normalize_origin(get_public_app_url())}
     for name in ("CORS_ORIGINS", "ALLOWED_ORIGINS"):
-        origins.update(
-            o.strip().rstrip("/") for o in os.getenv(name, "").split(",") if o.strip()
-        )
+        origins.update(normalize_origin(o) for o in re.split(r"[,\s]+", os.getenv(name, "")))
+    origins.discard(None)
     return sorted(origins)
+
+
+def get_cors_origin_regex():
+    # optional pattern for origins that change per deployment, e.g. Vercel
+    # preview URLs: ^https://reachme-[a-z0-9-]+-<team>\.vercel\.app$
+    value = os.getenv("CORS_ORIGIN_REGEX", "").strip().strip("'\"").strip()
+    if not value:
+        return None
+    try:
+        re.compile(value)
+    except re.error:
+        return None
+    return value
+
+
+def origin_matches(origin: str):
+    origin = normalize_origin(origin)
+    if origin is None:
+        return False
+    if origin in get_cors_origins():
+        return True
+    pattern = get_cors_origin_regex()
+    return bool(pattern and re.fullmatch(pattern, origin))
 
 
 def build_report_url(qr_token: str):
@@ -299,12 +336,13 @@ def origin_is_allowed(request: Request):
     origin = request.headers.get("origin")
     if origin is None:
         return True
-    allowed = {str(request.base_url).rstrip("/"), *get_cors_origins()}
-    if not cookie_is_secure():
-        # local development: the owner may browse at localhost while QR codes
-        # use a LAN address for phones
-        allowed.update({"http://localhost:5173", "http://127.0.0.1:5173"})
-    return origin.rstrip("/") in allowed
+    if origin_matches(origin) or normalize_origin(origin) == normalize_origin(str(request.base_url)):
+        return True
+    # local development: the owner may browse at localhost while QR codes
+    # use a LAN address for phones
+    return not cookie_is_secure() and normalize_origin(origin) in (
+        "http://localhost:5173", "http://127.0.0.1:5173",
+    )
 
 
 # ---------------------------------------------------------------------------

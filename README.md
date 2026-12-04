@@ -245,9 +245,12 @@ public requires upgrading the account (a payment method). Until then, leave
   connection string (Render's free tier has no IPv6, and Supabase's direct
   connection is IPv6-only) and add `?sslmode=require`.
 - Backend: **Render Free web service** from `render.yaml` (`plan: free`, no
-  database). The start command runs `python -m app.migrate`, which creates the
-  base tables on an empty database and applies additive migrations. It never
-  drops data.
+  database). The start command runs `python -m app.migrate`, and the API runs
+  the same migration again on startup (`RUN_MIGRATIONS_ON_STARTUP=true`), so
+  tables are created even if the service's dashboard start command is only
+  `uvicorn ...`. Migrations only create what is missing (`IF NOT EXISTS`,
+  recorded in `schema_migrations`, one transaction, advisory lock). They
+  never drop tables or delete rows.
 - Frontend: **Vercel Hobby**, root directory `frontend` (`frontend/vercel.json`
   sends every path, including `/report/<token>`, to the React app).
 
@@ -255,8 +258,10 @@ Render (backend) environment:
 
 ```
 DATABASE_URL=postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
-PUBLIC_APP_URL=https://<your-app>.vercel.app
-CORS_ORIGINS=https://<your-app>.vercel.app
+PUBLIC_APP_URL=https://reachme-ten.vercel.app
+CORS_ORIGINS=https://reachme-ten.vercel.app
+# optional, for Vercel preview/deployment URLs (replace <team>):
+# CORS_ORIGIN_REGEX=^https://reachme-[a-z0-9-]+-<team>\.vercel\.app$
 DEMO_MODE=true
 DEMO_OWNER_EMAIL=<inbox that receives demo alerts>
 COOKIE_SECURE=true
@@ -273,6 +278,11 @@ Vercel (frontend) environment:
 ```
 VITE_API_BASE_URL=https://<your-service>.onrender.com
 ```
+
+`CORS_ORIGINS` accepts commas or spaces between origins and ignores quotes,
+trailing slashes, paths and capitals. On startup the API logs
+`CORS allowed origins: ...`. A preflight (`OPTIONS`) answered with `400`
+means the browser's origin is not in that list.
 
 QR codes encode `PUBLIC_APP_URL/report/<random token>`. Set `PUBLIC_APP_URL`
 before printing codes. A code created with another address must be replaced.

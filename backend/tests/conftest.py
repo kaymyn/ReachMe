@@ -13,6 +13,11 @@ os.environ.pop("DATABASE_URL", None)
 os.environ["DEMO_MODE"] = "false"
 os.environ["EMAIL_API_KEY"] = ""
 os.environ["SMS_DRY_RUN"] = "true"
+# the suite applies migrations itself (prepare_database); tests of the
+# startup hook turn it back on explicitly
+os.environ["RUN_MIGRATIONS_ON_STARTUP"] = "false"
+os.environ.pop("CORS_ORIGINS", None)
+os.environ.pop("CORS_ORIGIN_REGEX", None)
 
 if not TEST_DB.endswith("_test"):
     raise RuntimeError("Refusing to run tests against a database not named *_test")
