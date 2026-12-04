@@ -1,5 +1,8 @@
 # reachme api routes
 # routes only translate HTTP to the functions modules; logic lives in app/functions
+import logging
+import os
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
@@ -10,6 +13,7 @@ from app.database import get_connection
 from app.functions.common import (
     SESSION_COOKIE_NAME,
     clear_session_cookie,
+    get_cors_origin_regex,
     get_cors_origins,
     get_current_owner_id,
     get_public_app_url,
@@ -57,7 +61,31 @@ from app.functions.vehicle_owner import (
     update_vehicle,
 )
 
-app = FastAPI(title="ReachMe API")
+from app.migrate import apply_migrations  # noqa: E402
+
+logger = logging.getLogger("reachme")
+logging.basicConfig(level=logging.INFO)
+
+
+def run_migrations_on_startup():
+    return os.getenv("RUN_MIGRATIONS_ON_STARTUP", "true").strip().lower() not in ("0", "false", "no", "off")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # create/upgrade the schema before serving requests, whatever start command
+    # the host uses (idempotent and non-destructive; see app/migrate.py)
+    if run_migrations_on_startup():
+        apply_migrations(verbose=False)
+    logger.info(
+        "CORS allowed origins: %s%s",
+        ", ".join(get_cors_origins()),
+        f" | regex: {get_cors_origin_regex()}" if get_cors_origin_regex() else "",
+    )
+    yield
+
+
+app = FastAPI(title="ReachMe API", lifespan=lifespan)
 
 
 # ---------------------------------------------------------------------------
@@ -88,9 +116,10 @@ async def api_security_headers(request: Request, call_next):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_cors_origins(),
+    allow_origin_regex=get_cors_origin_regex(),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-    allow_headers=["Accept", "Content-Type"],
+    allow_headers=["*"],
 )
 
 

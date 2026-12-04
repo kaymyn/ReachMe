@@ -8,7 +8,10 @@ services:
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    # applies additive migrations (never drops data), then starts the API
+    # creates missing tables and applies additive migrations (never drops
+    # data), then starts the API. the API also runs the same idempotent
+    # migration on startup, so a service whose dashboard start command is
+    # just "uvicorn ..." still gets its tables.
     startCommand: python -m app.migrate && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     autoDeploy: false
@@ -18,10 +21,17 @@ services:
       # secrets / per-deployment values: entered in the Render dashboard
       - key: DATABASE_URL
         sync: false
+      # Vercel production domain: QR codes open it, and it may call the API
       - key: PUBLIC_APP_URL
-        sync: false
+        value: https://reachme-ten.vercel.app
       - key: CORS_ORIGINS
+        value: https://reachme-ten.vercel.app
+      # optional: also allow Vercel preview/deployment URLs, e.g.
+      # ^https://reachme-[a-z0-9-]+-<your-vercel-team>\.vercel\.app$
+      - key: CORS_ORIGIN_REGEX
         sync: false
+      - key: RUN_MIGRATIONS_ON_STARTUP
+        value: "true"
       - key: DEMO_MODE
         value: "true"
       - key: DEMO_OWNER_EMAIL

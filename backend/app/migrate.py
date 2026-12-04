@@ -1,10 +1,23 @@
 # apply database migrations
 # usage (from the backend folder): python -m app.migrate
-# every migration is additive and idempotent; applied files are recorded
+# also runs automatically when the API starts (see app.main), so a hosted
+# database gets its tables even if the platform's start command skips this.
+#
+# safe to run any number of times, from several processes at once:
+#   - init.sql only uses CREATE ... IF NOT EXISTS
+#   - every migration file is additive and recorded in schema_migrations
+#   - an advisory lock makes concurrent runs wait instead of racing
+#   - everything runs in one transaction: a failure changes nothing
+# nothing here drops tables or deletes rows.
+import logging
+
 from app.database import ROOT_DIR, get_connection
 
 MIGRATIONS_DIR = ROOT_DIR / "database" / "migrations"
 INIT_SQL = ROOT_DIR / "database" / "init.sql"
+_MIGRATION_LOCK = 7_310_424
+
+logger = logging.getLogger("reachme.migrate")
 
 
 def apply_migrations(verbose: bool = True):
@@ -12,12 +25,15 @@ def apply_migrations(verbose: bool = True):
 
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            # a brand-new hosted database (e.g. Supabase) has no base tables yet;
-            # docker runs init.sql automatically, hosted databases do not.
-            # existing databases are never touched by this step.
+            cursor.execute("SELECT pg_advisory_xact_lock(%s);", (_MIGRATION_LOCK,))
+
+            # base tables: docker runs init.sql on a new volume, hosted
+            # databases (e.g. Supabase) do not; IF NOT EXISTS leaves
+            # existing tables and their data untouched
             cursor.execute("SELECT to_regclass('public.owners');")
-            if cursor.fetchone()[0] is None:
-                cursor.execute(INIT_SQL.read_text(encoding="utf-8"))
+            created_base = cursor.fetchone()[0] is None
+            cursor.execute(INIT_SQL.read_text(encoding="utf-8"))
+            if created_base:
                 applied_now.append(INIT_SQL.name)
 
             cursor.execute(
@@ -44,11 +60,10 @@ def apply_migrations(verbose: bool = True):
 
         connection.commit()
 
+    message = f"Applied: {', '.join(applied_now)}" if applied_now else "Database is up to date."
+    logger.info(message)
     if verbose:
-        if applied_now:
-            print("Applied:", ", ".join(applied_now))
-        else:
-            print("Database is up to date.")
+        print(message, flush=True)
 
     return applied_now
 
