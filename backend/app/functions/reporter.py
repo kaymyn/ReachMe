@@ -22,7 +22,7 @@ class QrUnavailableError(Exception):
         super().__init__(messages.get(status, "This QR code is not available."))
 
 
-# us 11 - public vehicle information for a scanned qr code
+# R1, R5 - public vehicle information for a scanned qr code
 # never includes owner phone, email, name, or internal ids
 def get_public_qr_info(qr_code: str):
     result = get_qr_status(qr_code)
@@ -41,7 +41,7 @@ def get_public_qr_info(qr_code: str):
     }
 
 
-# us 12-us 15 - collect the reporter's submission
+# R2-R5 - collect the reporter's submission
 # fr 40-fr 53 - support categories, details, contact, and private submission
 class ReportSubmission(BaseModel):
     qrCode: str = Field(min_length=1, max_length=128)
@@ -105,7 +105,7 @@ def _public_receipt(reference, category, created_at, duplicate=False):
     }
 
 
-# us 15 - submit a report and create a notification record
+# R5, O4, A4 - submit a report and create a notification record
 # fr 48-fr 53 - connect the report to the vehicle owner notification
 # schedule(fn, *args) runs delivery after the response (FastAPI background
 # task); without it, delivery runs inline once the report is committed

@@ -12,7 +12,7 @@ from app.functions.common import (
     vehicle_display_name,
 )
 
-# us 01 - generate a unique qr code
+# A1 - generate a unique qr code for each registered vehicle
 # fr 01-fr 03 - connect the vehicle, owner, and qr code
 # the token is random and carries no owner or vehicle information
 def generate_qr_code():
@@ -36,7 +36,7 @@ def render_qr_png(qr_url: str, box_size: int = 12):
     return buffer.getvalue()
 
 
-# us 11 - scan a vehicle qr code
+# R1 - scan a vehicle qr code
 # fr 37-fr 39 - find the qr and vehicle information
 # returns only public, non-identifying vehicle information
 def get_qr_info(qr_code: str):
@@ -153,7 +153,7 @@ def get_vehicle_qr(owner_id: int, vehicle_id: int):
     }
 
 
-# us 03 - replace a lost or damaged qr code
+# A1, A2 - replace a lost or damaged qr code (the old code stops working)
 # the old token stops working immediately, in the same transaction
 def replace_vehicle_qr(owner_id: int, vehicle_id: int):
     with get_connection() as connection:
