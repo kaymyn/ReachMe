@@ -85,7 +85,7 @@ to the manual test cases in *ReachMe Test Cases – Group 12*.
 | --- | --- | --- | --- | --- | --- |
 | A1 | Generate a unique QR code for each registered vehicle | `qr_codes.generate_qr_code` (random 128-bit token), `create_vehicle_qr`, `replace_vehicle_qr` | 01–03 | TC-08; `test_qr_url_is_public_app_url_with_random_token` | Done |
 | A2 | Prevent unauthorized users from claiming QR codes | QR codes are created only for the logged-in owner's vehicle; every owner endpoint checks ownership (`common.require_owner`) | — | `test_owner_cannot_access_another_owners_vehicle` | Done |
-| A3 | Limit spam and abusive reports | Login throttling (5 failures → lockout), duplicate-submission protection, field length limits, inactive/replaced codes rejected | — | `test_login_wrong_password_and_lockout`, `test_duplicate_submission_id_creates_one_report` | Partial: no per-code report rate limit yet |
+| A3 | Limit spam and abusive reports | At most 5 reports per QR code every 10 minutes (`reporter._check_report_rate_limit`, HTTP 429); login throttling (5 failures → lockout); duplicate-submission protection; field length limits; inactive/replaced codes rejected | — | `test_report_rate_limit_per_qr_code`, `test_login_wrong_password_and_lockout`, `test_duplicate_submission_id_creates_one_report` | Done |
 | A4 | Store report and notification records | `reports` and `notifications` tables, including provider, status, and error for each alert | 48–53 | `test_email_provider_failure_keeps_report_and_records_failure` | Done |
 
 FR numbers without an annotation in the code are shown as "—".
@@ -215,6 +215,7 @@ Never commit real keys, tokens, or passwords.
 | `CORS_ORIGIN_REGEX` | Optional pattern for preview deployments |
 | `COOKIE_SECURE`, `COOKIE_SAMESITE` | `true` / `none` when the frontend and API are on different HTTPS sites |
 | `RUN_MIGRATIONS_ON_STARTUP` | Apply migrations when the API starts (default `true`) |
+| `REPORT_LIMIT_PER_QR`, `REPORT_LIMIT_WINDOW_MINUTES` | Spam limit: reports allowed per QR code per window (default `5` per `10` minutes) |
 | `DEMO_MODE`, `DEMO_OWNER_EMAIL`, `DEMO_OWNER_PHONE` | See [Demo Mode](#demo-mode) |
 | `EMAIL_*`, `SMS_*`, `TWILIO_*` | See [Notifications](#notifications) |
 
@@ -261,7 +262,7 @@ inbox and phone you use for test alerts.
 
 ## Testing
 
-**Backend** (78 automated tests; uses a separate `reachme_test` database and
+**Backend** (81 automated tests; uses a separate `reachme_test` database and
 never touches the main one):
 
 ```
@@ -324,6 +325,7 @@ entered only in the Render dashboard.
 - Every owner endpoint verifies that the record belongs to the logged-in owner
 - QR codes are random tokens; replacing a code deactivates the old one
 - Requests that change data are rejected from unknown origins
+- Each QR code accepts a limited number of reports per time window, to stop spam
 - Private API responses are never cached (`Cache-Control: no-store`)
 
 ## Known Limitations
@@ -335,5 +337,3 @@ entered only in the Render dashboard.
 - **Email with Resend's test sender** (`onboarding@resend.dev`) can only
   deliver to the Resend account owner's address until a domain is verified.
 - **Password reset** by email or text is not implemented yet.
-- **Report rate limiting** (A3) is limited to duplicate-submission protection;
-  there is no per-QR-code limit on report volume yet.

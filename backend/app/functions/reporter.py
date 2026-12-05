@@ -1,4 +1,5 @@
 # reporter functions
+import os
 from secrets import token_urlsafe
 from typing import Callable, Literal
 
@@ -20,6 +21,46 @@ class QrUnavailableError(Exception):
             "inactive": "This QR code is no longer active.",
         }
         super().__init__(messages.get(status, "This QR code is not available."))
+
+
+class ReportRateLimitedError(Exception):
+    def __init__(self):
+        super().__init__(
+            "Too many reports were sent for this vehicle in the last few minutes. "
+            "Please try again later."
+        )
+
+
+def _int_setting(name: str, default: int):
+    try:
+        return max(1, int(os.getenv(name, "").strip() or default))
+    except ValueError:
+        return default
+
+
+# A3 - limit spam: at most REPORT_LIMIT_PER_QR reports per vehicle within
+# REPORT_LIMIT_WINDOW_MINUTES (defaults: 5 per 10 minutes)
+def report_limit_settings():
+    return (
+        _int_setting("REPORT_LIMIT_PER_QR", 5),
+        _int_setting("REPORT_LIMIT_WINDOW_MINUTES", 10),
+    )
+
+
+def _check_report_rate_limit(cursor, vehicle_id: int):
+    limit, window_minutes = report_limit_settings()
+    # lock the vehicle row so simultaneous submits are counted one at a time
+    cursor.execute("SELECT 1 FROM vehicles WHERE vehicle_id = %s FOR UPDATE;", (vehicle_id,))
+    cursor.execute(
+        """
+        SELECT COUNT(*) FROM reports
+        WHERE vehicle_id = %s
+          AND created_at > CURRENT_TIMESTAMP - make_interval(mins => %s);
+        """,
+        (vehicle_id, window_minutes),
+    )
+    if cursor.fetchone()[0] >= limit:
+        raise ReportRateLimitedError()
 
 
 # R1, R5 - public vehicle information for a scanned qr code
@@ -126,6 +167,8 @@ def submit_report(report: ReportSubmission, schedule: Callable | None = None):
                 existing = _existing_submission(cursor, report.submissionID)
                 if existing is not None:
                     return _public_receipt(*existing, duplicate=True)
+
+            _check_report_rate_limit(cursor, vehicle_id)
 
             cursor.execute(
                 """
