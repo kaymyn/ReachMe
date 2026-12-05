@@ -45,7 +45,7 @@ class ConflictError(Exception):
 # accounts
 # ---------------------------------------------------------------------------
 
-# us 04 - collect owner account information
+# O1 - collect owner account information
 # fr 12-fr 15 - register the owner
 class OwnerRegistration(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -82,7 +82,7 @@ def _email_taken(cursor, email: str, exclude_owner_id: int | None = None):
     return cursor.fetchone() is not None
 
 
-# us 04 - create the owner account and start a session
+# O1 - create the owner account and start a session
 def register_owner(registration: OwnerRegistration):
     phone = normalize_phone(registration.phoneNumber)
     email = normalize_email(registration.emailAddress)
@@ -124,7 +124,7 @@ class OwnerLogin(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
-# us 07 - log in with email or phone number and password
+# O1 - log in with email or phone number and password
 def login_owner(login: OwnerLogin):
     identifier = login.identifier.strip()
     throttle_key = identifier.lower()
@@ -208,7 +208,7 @@ class AccountUpdate(BaseModel):
     removeEmail: bool = False
 
 
-# us 08 - update contact information
+# O2 - update contact information
 def update_account(owner_id: int, update: AccountUpdate):
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -418,7 +418,7 @@ def list_vehicles(owner_id: int):
             return _list_vehicles(cursor, owner_id)
 
 
-# us 04 - register a vehicle and generate its qr code
+# O1, A1 - register a vehicle and generate its qr code
 def register_vehicle(owner_id: int, registration: VehicleRegistration):
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -491,7 +491,7 @@ def _report_summary(row):
     }
 
 
-# us 09 - view report history for one vehicle
+# O6 - view report history for one vehicle
 # fr 31-fr 33 - return reports connected to one vehicle
 def get_vehicle_report_history(
     owner_id: int,
@@ -608,13 +608,13 @@ def mark_report_viewed(owner_id: int, report_id: int):
 # notification preferences and sms consent (stored separately)
 # ---------------------------------------------------------------------------
 
-# us 05 - collect the owner's notification preference
+# O2 - collect the owner's notification preference
 # fr 16-fr 19 - support sms or email notifications
 class NotificationPreference(BaseModel):
     notificationPreference: Literal["SMS", "Email"]
 
 
-# us 05 - save the owner's notification preference
+# O2 - save the owner's notification preference
 def set_notification_preference(owner_id: int, preference: NotificationPreference):
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -676,13 +676,13 @@ def set_notification_preference(owner_id: int, preference: NotificationPreferenc
     }
 
 
-# us 06 - collect sms charge consent
+# O3 - collect sms charge consent
 # fr 20-fr 22 - store the owner's consent record
 class SmsConsent(BaseModel):
     smsConsent: bool
 
 
-# us 06 - save the owner's sms consent (an append-only record)
+# O3 - save the owner's sms consent (an append-only record)
 # agreeing does not by itself switch the notification method;
 # withdrawing consent moves an SMS preference back to email when possible
 def save_sms_consent(owner_id: int, consent: SmsConsent):

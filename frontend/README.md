@@ -1,16 +1,29 @@
-# React + Vite
+# ReachMe Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite single-page app for both ReachMe users:
 
-Currently, two official plugins are available:
+- **Reporter pages** (`src/pages/reporter/`): public flow opened from a QR code at `/report/:qrCode`
+- **Owner pages** (`src/pages/owner/`): account, dashboard, reports, QR code, and settings
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Commands
 
-## React Compiler
+| Command | Purpose |
+| --- | --- |
+| `npm install` | Install dependencies |
+| `npm run dev` | Development server at http://localhost:5173 (forwards `/api/*` to the backend) |
+| `npm run dev:lan` | Same, reachable from a phone on the same Wi-Fi |
+| `npm test` | Unit tests (Vitest) |
+| `npm run lint` | ESLint |
+| `npm run build` | Production build in `dist/` |
+| `npm run test:e2e` | Browser end-to-end tests (see the main README) |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Configuration
 
-## Expanding the ESLint configuration
+Optional `frontend/.env.local` (see `.env.example`):
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- `VITE_API_BASE_URL`: API address; leave empty when the API is on the same origin
+- `REACHME_API_PROXY_TARGET`: backend address used by the dev server proxy
+
+`VITE_*` values are bundled into the browser code, so never put secrets in them.
+
+See the [main README](../README.md) for setup, deployment, and requirements traceability.

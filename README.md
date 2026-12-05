@@ -1,373 +1,108 @@
 # ReachMe
 
-ReachMe is a project for reporting vehicle problems such as hit-and-runs, blocked vehicles, and vehicle break-ins.
-
-## Current Project Status
-
-Implemented:
-
-- Public reporter flow: scan a vehicle QR code with the normal phone camera, pick an issue, add optional details or contact, and submit anonymously (no app or account needed)
-- Vehicle owner accounts: create account, log in/out, register vehicles, notification preferences, SMS consent
-- Owner dashboard, report notifications, report details, vehicle-scoped report history, QR code download/print/replace, account and vehicle settings
-- Session-cookie authentication with ownership checks on every owner endpoint
-
-- Owner alerts by email (Resend or Brevo HTTPS API) and SMS (Twilio). Each alert is stored as `sent`, `failed`, or `dry_run`; without provider keys it is a dry run (logged, not sent) and is never shown as delivered
-- Demo mode (`DEMO_MODE=true`): owner pages open without logging in, as one demo owner with one demo vehicle
-
-Not connected yet: password reset by email/text. SMS stays in dry run until a Twilio number is configured and `SMS_DRY_RUN=false`.
-
-## Technologies
-
-- Frontend: React/Vite
-- Backend: Python/FastAPI
-- Database: PostgreSQL
-- Local database setup: Docker Compose
-- Version control: Git/GitHub
-
-## Required Software
-
-Install:
-
-- Git
-- Python
-- Docker Desktop
-- Node.js 20 or newer (for the React frontend)
-
-Docker Desktop must be running before starting the database.
-
-## Download the Project
-
-To download the current infrastructure branch:
-
-```
-git clone -b kaymyn-infrastructure https://github.com/kaymyn/ReachMe.git
-cd ReachMe
-```
-
-If the infrastructure branch is merged into `main` later, use:
-
-```
-git clone https://github.com/kaymyn/ReachMe.git
-cd ReachMe
-```
-
-## Important Folder Locations
-
-The main project folder is:
-
-```
-ReachMe\
-```
-
-The backend folder is:
-
-```
-ReachMe\backend\
-```
-
-Run Docker commands from the main `ReachMe` folder.
-
-Run Python commands from the `backend` folder.
-
-## First-Time Setup
-
-### 1. Create the local environment file
-
-From the main `ReachMe` folder, run:
-
-```
-Copy-Item .env.example .env
-```
-
-The local `.env` file should contain:
-
-```
-POSTGRES_USER=reachme_user
-POSTGRES_PASSWORD=reachme_dev_password
-POSTGRES_DB=reachme
-```
-
-The `.env` file contains local database settings. Do not upload it to GitHub.
-
-### 2. Start PostgreSQL
-
-From the main `ReachMe` folder, run:
-
-```
-docker compose up -d
-```
-
-Check that the database is running:
-
-```
-docker ps
-```
-
-The container should be named:
-
-```
-reachme-db
-```
-
-### 3. Set up the Python backend
-
-Move into the backend folder:
-
-```
-cd backend
-```
-
-Create a virtual environment:
-
-```
-py -m venv .venv
-```
-
-Activate it:
-
-```
-.\.venv\Scripts\Activate.ps1
-```
-
-Install the required packages:
-
-```
-pip install -r requirements.txt
-```
-
-The `requirements.txt` file contains:
-
-```
-fastapi
-uvicorn[standard]
-python-dotenv
-psycopg[binary]
-qrcode[pil]
-```
-
-### 4. Apply database migrations
-
-`database/init.sql` only runs when the Docker volume is first created. Later
-schema changes live in `database/migrations/` and are applied (safely, without
-deleting data) with:
-
-```
-cd backend
-.\.venv\Scripts\Activate.ps1
-python -m app.migrate
-```
-
-### 5. Start the backend
-
-Stay inside the `backend` folder and run:
-
-```
-python -m uvicorn app.main:app --reload
-```
-
-The backend will run at:
-
-```
-http://127.0.0.1:8000
-```
-
-### 6. Start the frontend
-
-```
-cd frontend
-npm install
-npm run dev
-```
-
-Open `http://localhost:5173`. The Vite dev server serves the React pages
-(including `/report/<qrCode>`) and forwards `/api/*` to FastAPI.
-
-## Environment Variables
-
-Root `.env` (see `.env.example`):
-
-| Name | Purpose |
-| --- | --- |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database credentials |
-| `POSTGRES_HOST`, `POSTGRES_PORT` | Optional, default `localhost` / `5432` |
-| `PUBLIC_APP_URL` | Base URL encoded into QR codes, e.g. `http://192.168.1.20:5173` or `https://reachme.example` |
-| `COOKIE_SECURE` | `true` when served over HTTPS |
-| `ALLOWED_ORIGINS` | Optional extra origins allowed to send owner requests |
-
-Frontend (`frontend/.env.local`, optional, see `frontend/.env.example`):
-`VITE_API_BASE_URL` (empty = same origin) and `REACHME_API_PROXY_TARGET`
-(dev proxy target). Never put secrets in `VITE_*` variables; they are bundled
-into the browser code.
-
-## Demo Mode
-
-Set `DEMO_MODE=true` on the backend. Visitors without a session are treated as
-a single demo owner (created automatically on first use, flagged `is_demo`,
-with one demo vehicle and an active QR code), so `/` opens the dashboard. The
-login, registration and session code is unchanged and still works; a real
-logged-in session always takes precedence. The demo owner has no password, so
-nobody can log in as it. Reporter pages are public in every mode.
-
-Demo notifications go to `DEMO_OWNER_EMAIL` / `DEMO_OWNER_PHONE`.
-
-Anyone who opens the deployed site can see and change the demo owner's
-dashboard and settings. Do not use real personal data for the demo owner
-beyond an inbox you are happy to receive test alerts in.
-
-## Notifications
-
-Code: `backend/app/notifications/` (`config.py` env vars, `email.py`, `sms.py`,
-`dispatcher.py`). A report is saved first; the owner's alert is sent afterwards
-(FastAPI background task), so a provider outage never loses a report. Alerts
-contain the category, vehicle name and a link to the report. Reporter contact
-details are never put in an alert.
-
-| Variable | Purpose |
-| --- | --- |
-| `EMAIL_PROVIDER` | `resend` (default) or `brevo` |
-| `EMAIL_API_KEY` | Provider API key. Empty = dry run |
-| `EMAIL_FROM`, `EMAIL_FROM_NAME` | Sender. Resend without your own domain: `onboarding@resend.dev`, which can only send to your Resend account's email |
-| `EMAIL_DRY_RUN` | `true` to log instead of sending |
-| `SMS_DRY_RUN` | Default `true`. Real texts need `false` plus the Twilio values |
-| `SMS_PROVIDER` | `twilio` |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Twilio credentials and sending number |
-| `SMS_DEFAULT_COUNTRY_CODE` | Added to 10-digit numbers (default `1`) |
-
-SMS needs a Twilio account with a phone number. A free trial can only text
-phone numbers you have verified in Twilio, prefixes messages with a trial
-notice, and US numbers also require A2P 10DLC registration. Sending to the
-public requires upgrading the account (a payment method). Until then, leave
-`SMS_DRY_RUN=true`.
-
-## Deployment (free tiers)
-
-- Database: **Supabase Free** PostgreSQL. Copy the **Session pooler**
-  connection string (Render's free tier has no IPv6, and Supabase's direct
-  connection is IPv6-only) and add `?sslmode=require`.
-- Backend: **Render Free web service** from `render.yaml` (`plan: free`, no
-  database). The start command runs `python -m app.migrate`, and the API runs
-  the same migration again on startup (`RUN_MIGRATIONS_ON_STARTUP=true`), so
-  tables are created even if the service's dashboard start command is only
-  `uvicorn ...`. Migrations only create what is missing (`IF NOT EXISTS`,
-  recorded in `schema_migrations`, one transaction, advisory lock). They
-  never drop tables or delete rows.
-- Frontend: **Vercel Hobby**, root directory `frontend` (`frontend/vercel.json`
-  sends every path, including `/report/<token>`, to the React app).
-
-Render (backend) environment:
-
-```
-DATABASE_URL=postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
-PUBLIC_APP_URL=https://reachme-ten.vercel.app
-CORS_ORIGINS=https://reachme-ten.vercel.app
-# optional, for Vercel preview/deployment URLs (replace <team>):
-# CORS_ORIGIN_REGEX=^https://reachme-[a-z0-9-]+-<team>\.vercel\.app$
-DEMO_MODE=true
-DEMO_OWNER_EMAIL=<inbox that receives demo alerts>
-COOKIE_SECURE=true
-COOKIE_SAMESITE=none
-EMAIL_PROVIDER=resend
-EMAIL_API_KEY=<Resend API key>
-EMAIL_FROM=onboarding@resend.dev
-SMS_DRY_RUN=true
-PYTHON_VERSION=3.12.10
-```
-
-Vercel (frontend) environment:
-
-```
-VITE_API_BASE_URL=https://<your-service>.onrender.com
-```
-
-`CORS_ORIGINS` accepts commas or spaces between origins and ignores quotes,
-trailing slashes, paths and capitals. On startup the API logs
-`CORS allowed origins: ...`. A preflight (`OPTIONS`) answered with `400`
-means the browser's origin is not in that list.
-
-QR codes encode `PUBLIC_APP_URL/report/<random token>`. Set `PUBLIC_APP_URL`
-before printing codes. A code created with another address must be replaced.
-
-## Testing a QR Code on a Physical Phone
-
-A QR code that points to `localhost` or `127.0.0.1` cannot work on a phone,
-because those addresses mean the phone itself. To test with a real phone on
-the same Wi-Fi network:
-
-1. Find the computer's LAN address (`ipconfig`, the Wi-Fi IPv4 address).
-2. In `.env`, set `PUBLIC_APP_URL=http://<LAN-IP>:5173` and restart the backend.
-3. Start the frontend on the network: `cd frontend` then `npm run dev:lan`.
-   Allow Node.js through the Windows firewall for private networks if asked.
-4. Log in, open **QR Code**, and choose **Replace QR Code** so a code with the
-   new address is generated (existing codes keep their old address).
-5. Scan the code with the phone's normal camera app.
-
-For use outside your network, host the app over HTTPS and set
-`PUBLIC_APP_URL` to that address.
-
-## Production Routing
-
-Serve the built frontend (`npm run build` → `frontend/dist`) and FastAPI from
-the same origin behind a reverse proxy: `/api/*` → FastAPI, everything else →
-`index.html` (single-page app). Printed QR codes open
-`PUBLIC_APP_URL/report/<token>`, which the React app handles. The backend's own
-`GET /report/<token>` redirects to that address, so older codes that encoded
-the API server still work.
-
-## Running Tests
-
-Backend (uses a separate `reachme_test` database and never touches `reachme`):
-
-```
-docker exec reachme-db createdb -U reachme_user reachme_test
-cd backend
-pip install -r requirements-dev.txt
-python -m pytest
-```
-
-Frontend unit tests, lint, and build:
-
-```
-cd frontend
-npm test
-npm run lint
-npm run build
-```
-
-Browser end-to-end tests (Playwright driving the installed Microsoft Edge)
-run against an isolated stack on the test database:
-
-```
-# terminal 1 (backend folder)
-$env:POSTGRES_DB="reachme_test"; $env:PUBLIC_APP_URL="http://localhost:5174"
-python -m uvicorn app.main:app --port 8001
-# terminal 2 (frontend folder)
-npm run build
-$env:REACHME_API_PROXY_TARGET="http://127.0.0.1:8001"; npx vite preview --port 5174
-# terminal 3 (frontend folder)
-npm run test:e2e
-```
-
-## Test the Setup
-
-Open these links in a browser.
-
-Backend health check:
-
-```
-http://127.0.0.1:8000/api/health
-```
-
-Database connection check:
-
-```
-http://127.0.0.1:8000/api/db-health
-```
-
-FastAPI documentation:
-
-```
-http://127.0.0.1:8000/docs
-```
+ReachMe lets anyone notify a vehicle's owner about a problem with their car (a
+hit-and-run, a blocked car, a break-in, lights left on) by scanning a QR code
+on the vehicle. The reporter uses their phone's normal camera, needs no app or
+account, and never sees the owner's contact details. The owner is alerted by
+email or SMS and can review every report in a dashboard.
+
+**Group 12:** Kaymyn, Geet, Yoselynn
+
+**Live app:** https://reachme-ten.vercel.app (runs in demo mode, see [Demo Mode](#demo-mode))
+
+## Contents
+
+- [Features](#features)
+- [Requirements Traceability](#requirements-traceability)
+- [Architecture](#architecture)
+- [Project Structure](#project-structure)
+- [Local Setup](#local-setup)
+- [Configuration](#configuration)
+- [Notifications](#notifications)
+- [Demo Mode](#demo-mode)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Security and Privacy](#security-and-privacy)
+- [Known Limitations](#known-limitations)
+
+## Features
+
+**Reporter (public, no account)**
+
+- Scan the vehicle's QR code with the phone's built-in camera app
+- Choose an issue: Parking, Damage, Break-In, Lights, or Something Else
+- Add optional details and optional contact information
+- Self-reported damage collects the reporter's name, contact, and insurance details
+- The owner's name, phone number, and email are never shown
+
+**Vehicle owner**
+
+- Create an account, register vehicles, and get one QR code per vehicle
+- Download, print, or replace a QR code (a replaced code stops working)
+- Choose email or SMS alerts; SMS requires a recorded charge consent
+- Dashboard, report details, "mark as viewed", and per-vehicle report history
+- Update phone, email, password, and vehicles; deactivate the account
+
+**System**
+
+- Session-cookie authentication with an ownership check on every owner request
+- Each alert is stored with its result: `sent`, `failed`, or `dry_run`
+- Reports are saved before alerts are sent, so a provider outage never loses a report
+
+## Requirements Traceability
+
+The requirements come from the team's **User Stories** document. Each story
+is given a short ID (R = Incident Reporter, O = Car Owner, A = System
+Administrator) that is also used in the code comments. The **FR** column lists
+the Functional Requirement numbers annotated in the source code; **TC** refers
+to the manual test cases in *ReachMe Test Cases – Group 12*.
+
+### Incident Reporter
+
+| ID | User story | Implementation | FR | Verified by | Status |
+| --- | --- | --- | --- | --- | --- |
+| R1 | Scan a vehicle's QR code to report an issue to the owner | `qr_codes.get_qr_status`, `reporter.get_public_qr_info`; `GET /api/qr/{qrCode}`; page `/report/:qrCode` | 37–39 | TC-11; `test_valid_qr_resolves_to_correct_vehicle`, `test_replaced_and_inactive_qr_are_410` | Done |
+| R2 | Select an issue category | `reporter.ReportSubmission` (Hit-and-Run, Blocked Car, Break-In, Lights, Other, Self-Reported Damage); `frontend/src/lib/categories.js` | 40–53 | TC-12 – TC-17; `test_category_validation` | Done |
+| R3 | Add more details about the issue | `details` field (optional, max 2,000 characters); page `/report/:qrCode/details` | 40–53 | TC-12 – TC-18; `test_report_with_optional_contact_and_details`, `test_details_length_limit` | Done |
+| R4 | Optionally provide contact information | `reporterContact` (optional); required with name for self-reported damage; page `/report/:qrCode/insurance` | 40–53 | TC-17, TC-19; `test_anonymous_report_without_contact`, `test_self_reported_damage_requires_name_and_contact` | Done |
+| R5 | Submit without exposing the owner's contact details | `reporter.submit_report` returns an opaque reference only; public responses never include owner data | 48–53 | `test_public_qr_response_has_no_private_owner_data`, `test_demo_mode_reporter_stays_anonymous_and_private` | Done |
+
+### Car Owner
+
+| ID | User story | Implementation | FR | Verified by | Status |
+| --- | --- | --- | --- | --- | --- |
+| O1 | Register a phone number and get a personal QR code | `vehicle_owner.register_owner`, `login_owner`, `register_vehicle`; `POST /api/owners/register`, `POST /api/auth/login`, `POST /api/vehicles` | 12–15 | TC-01 – TC-04, TC-08; `test_login_wrong_password_and_lockout` | Done |
+| O2 | Choose SMS or email notifications | `vehicle_owner.set_notification_preference`, `update_account`; `POST /api/owners/{id}/notification-preferences`, `PATCH /api/owners/me` | 16–19 | TC-05, TC-06, TC-10 | Done |
+| O3 | Consent to possible SMS charges before SMS is enabled | `vehicle_owner.save_sms_consent` (append-only `consent_records`); SMS cannot be selected without consent | 20–22 | TC-07; `test_sms_requires_consent_before_activation`, `test_changing_phone_requires_new_sms_consent` | Done |
+| O4 | Receive notifications about reports | `reporter.queue_owner_notification`, `notifications.deliver_notification` (Resend/Brevo email, Twilio SMS) | 48–53 | `test_email_sent_through_resend_api`, `test_sms_trial_template_replaces_custom_body` | Done (SMS: see [Known Limitations](#known-limitations)) |
+| O5 | View report details | `vehicle_owner.get_report_details`, `mark_report_viewed`; `GET /api/reports/{id}` | — | TC-09 | Done |
+| O6 | View report history | `vehicle_owner.get_vehicle_report_history` with category, month, and status filters; `GET /api/vehicles/{id}/reports` | 31–33 | `test_reports_go_to_the_scanned_vehicle_only` | Done |
+| O7 | Deactivate the account | `vehicle_owner.deactivate_account`; `POST /api/owners/me/deactivate` | — | `test_deactivate_account` | Done |
+
+### System Administrator
+
+| ID | User story | Implementation | FR | Verified by | Status |
+| --- | --- | --- | --- | --- | --- |
+| A1 | Generate a unique QR code for each registered vehicle | `qr_codes.generate_qr_code` (random 128-bit token), `create_vehicle_qr`, `replace_vehicle_qr` | 01–03 | TC-08; `test_qr_url_is_public_app_url_with_random_token` | Done |
+| A2 | Prevent unauthorized users from claiming QR codes | QR codes are created only for the logged-in owner's vehicle; every owner endpoint checks ownership (`common.require_owner`) | — | `test_owner_cannot_access_another_owners_vehicle` | Done |
+| A3 | Limit spam and abusive reports | Login throttling (5 failures → lockout), duplicate-submission protection, field length limits, inactive/replaced codes rejected | — | `test_login_wrong_password_and_lockout`, `test_duplicate_submission_id_creates_one_report` | Partial: no per-code report rate limit yet |
+| A4 | Store report and notification records | `reports` and `notifications` tables, including provider, status, and error for each alert | 48–53 | `test_email_provider_failure_keeps_report_and_records_failure` | Done |
+
+FR numbers without an annotation in the code are shown as "—".
+
+## Architecture
+
+| Layer | Technology | Hosting |
+| --- | --- | --- |
+| Frontend | React 19 + Vite | Vercel |
+| Backend | Python 3.12 + FastAPI | Render |
+| Database | PostgreSQL | Supabase (production), Docker (local) |
+| Email | Resend or Brevo HTTPS API | |
+| SMS | Twilio | |
+
+The frontend calls the API under `/api/*`. Routes in `backend/app/main.py`
+only translate HTTP requests; all logic lives in `backend/app/functions/`.
+Printed QR codes open `PUBLIC_APP_URL/report/<token>`, which is a React page.
 
 ## Project Structure
 
@@ -376,68 +111,229 @@ ReachMe/
 ├── backend/
 │   ├── app/
 │   │   ├── functions/
-│   │   │   ├── common.py         shared: sessions, passwords, ownership checks
-│   │   │   ├── qr_codes.py       QR tokens, lookup, image, replace/deactivate
-│   │   │   ├── reporter.py       public QR info and report submission
-│   │   │   ├── vehicle_owner.py  accounts, vehicles, reports, preferences
-│   │   │   └── system_admin.py
-│   │   ├── database.py
-│   │   ├── migrate.py            applies database/migrations
-│   │   └── main.py               HTTP routes only
-│   ├── tests/                    pytest suite (reachme_test database)
+│   │   │   ├── common.py          sessions, passwords, validation, ownership checks
+│   │   │   ├── demo_mode.py       demo owner and vehicle
+│   │   │   ├── qr_codes.py        QR tokens, lookup, PNG image, replace/deactivate
+│   │   │   ├── reporter.py        public QR info and report submission (R1–R5)
+│   │   │   ├── system_admin.py    where the A1–A4 requirements are enforced
+│   │   │   └── vehicle_owner.py   accounts, vehicles, reports, preferences (O1–O7)
+│   │   ├── notifications/         email and SMS delivery
+│   │   ├── database.py            database connection
+│   │   ├── migrate.py             applies database/migrations
+│   │   └── main.py                HTTP routes
+│   ├── tests/                     pytest suite
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 ├── database/
-│   ├── init.sql
-│   └── migrations/
+│   ├── init.sql                   initial schema
+│   └── migrations/                additive schema changes
 ├── frontend/
 │   ├── src/
-│   │   ├── api/client.js         typed API client
-│   │   ├── auth/                 owner session context
-│   │   ├── components/           heroes, cards, fields, navigation
-│   │   ├── pages/reporter/       public report flow
-│   │   ├── pages/owner/          owner screens
-│   │   ├── assets/figma/         assets exported from the Figma file
-│   │   └── styles/               design tokens and component styles
-│   └── e2e/                      Playwright browser tests
-├── docker-compose.yml
-├── .env.example
-└── README.md
+│   │   ├── api/                   API client
+│   │   ├── auth/                  owner session context
+│   │   ├── components/            shared UI components
+│   │   ├── pages/reporter/        public report flow
+│   │   ├── pages/owner/           owner screens
+│   │   └── styles/                design tokens and styles
+│   └── e2e/                       browser end-to-end tests
+├── docker-compose.yml             local PostgreSQL
+├── render.yaml                    Render backend configuration
+└── .env.example                   configuration template
 ```
 
-## Functions Folder
+## Local Setup
 
-The `functions` folder contains the individual functions based on the Functional Requirements document.
+Requirements: Git, Python 3.12, Node.js 20+, and Docker Desktop (running).
+Commands below are for Windows PowerShell.
 
-Use:
+1. **Clone the project**
 
-- `common.py` for functions shared by multiple roles
-- `system_admin.py` for System Administrator functions
-- `vehicle_owner.py` for Vehicle Owner functions
-- `reporter.py` for Reporter functions
+   ```
+   git clone https://github.com/kaymyn/ReachMe.git
+   cd ReachMe
+   ```
 
-The `modules` folder is separate and is reserved for future routes or larger features.
+2. **Create the environment file** and start PostgreSQL
 
-## Function Format
+   ```
+   Copy-Item .env.example .env
+   docker compose up -d
+   ```
 
-Each unique Functional Requirement should become one reusable Python function.
+   The database container is named `reachme-db`.
 
-Use this format:
+3. **Set up the backend**
+
+   ```
+   cd backend
+   py -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   python -m app.migrate
+   python -m uvicorn app.main:app --reload
+   ```
+
+   The API runs at http://127.0.0.1:8000. Check it at `/api/health` and
+   `/api/db-health`; interactive API docs are at `/docs`.
+
+4. **Start the frontend** (in a second terminal)
+
+   ```
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Open http://localhost:5173. The dev server forwards `/api/*` to the backend.
+
+`python -m app.migrate` is safe to run at any time: it only creates what is
+missing and never drops tables or deletes rows.
+
+### Testing a QR code on a real phone
+
+A QR code that points to `localhost` cannot open on a phone. On the same Wi-Fi:
+
+1. Find the computer's Wi-Fi IPv4 address (`ipconfig`).
+2. In `.env`, set `PUBLIC_APP_URL=http://<that-address>:5173` and restart the backend.
+3. Start the frontend with `npm run dev:lan` (allow Node.js through the firewall if asked).
+4. In the app, open **QR Code** and choose **Replace QR Code** so the new address is used.
+5. Scan the code with the phone's camera app.
+
+## Configuration
+
+All settings are environment variables. Locally they go in `.env`
+(see `.env.example`); in production they are set in Render and Vercel.
+Never commit real keys, tokens, or passwords.
+
+| Variable | Purpose |
+| --- | --- |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Local database credentials |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | Optional; default `localhost` / `5432` |
+| `DATABASE_URL` | Hosted database connection string; replaces the `POSTGRES_*` values |
+| `PUBLIC_APP_URL` | Address printed QR codes open |
+| `CORS_ORIGINS` | Browser origins allowed to call the API |
+| `CORS_ORIGIN_REGEX` | Optional pattern for preview deployments |
+| `COOKIE_SECURE`, `COOKIE_SAMESITE` | `true` / `none` when the frontend and API are on different HTTPS sites |
+| `RUN_MIGRATIONS_ON_STARTUP` | Apply migrations when the API starts (default `true`) |
+| `DEMO_MODE`, `DEMO_OWNER_EMAIL`, `DEMO_OWNER_PHONE` | See [Demo Mode](#demo-mode) |
+| `EMAIL_*`, `SMS_*`, `TWILIO_*` | See [Notifications](#notifications) |
+
+Frontend (`frontend/.env.local`, optional): `VITE_API_BASE_URL` (empty = same
+origin) and `REACHME_API_PROXY_TARGET` (dev proxy target). `VITE_*` values are
+bundled into the browser code, so they must never contain secrets.
+
+## Notifications
+
+When a report is submitted, ReachMe looks up the vehicle's owner and their
+chosen method, stores a notification record, and sends the alert after the
+report is saved. Alerts contain the category, the vehicle name, and a link to
+the report. Reporter contact details are never included.
+
+| Variable | Purpose |
+| --- | --- |
+| `EMAIL_PROVIDER` | `resend` (default) or `brevo` |
+| `EMAIL_API_KEY` | Provider API key; empty = dry run |
+| `EMAIL_FROM`, `EMAIL_FROM_NAME` | Sender address and name |
+| `EMAIL_DRY_RUN` | `true` to log instead of sending |
+| `SMS_PROVIDER` | `twilio` |
+| `SMS_DRY_RUN` | Default `true`; set `false` to send real texts |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Twilio credentials and sending number |
+| `TWILIO_TRIAL_TEMPLATE` | Trial accounts only, e.g. `sms_account_alerts` |
+| `SMS_DEFAULT_COUNTRY_CODE` | Added to 10-digit numbers (default `1`) |
+
+Without a provider key, an alert is a **dry run**: it is logged and stored as
+`dry_run`, and never shown as delivered.
+
+Each SMS attempt writes one log line with only the provider, dry-run status,
+country code and last four digits of the number, HTTP status, and provider
+error code. Keys, tokens, message text, and full phone numbers are never logged.
+
+## Demo Mode
+
+With `DEMO_MODE=true`, visitors without a session act as a single demo owner
+with one demo vehicle, so the owner screens open without logging in. The demo
+owner is created automatically and has no password. A real logged-in session
+always takes precedence, and reporter pages work the same in every mode.
+
+Demo email alerts always go to `DEMO_OWNER_EMAIL`. Because anyone can open the
+deployed demo, do not store real personal data on the demo owner beyond an
+inbox and phone you use for test alerts.
+
+## Testing
+
+**Backend** (78 automated tests; uses a separate `reachme_test` database and
+never touches the main one):
 
 ```
-# FR 00
-# Get: Information
-# Using: inputValue
-# Return: outputValue
-def function_name(inputValue):
-    pass
+docker exec reachme-db createdb -U reachme_user reachme_test
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 
-The function should only use the values listed under `Using` and return the information listed under `Return`.
+| File | Covers |
+| --- | --- |
+| `test_reporter.py` | QR lookup, report submission, validation, privacy |
+| `test_owner.py` | Accounts, login, vehicles, QR codes, preferences, consent, deactivation |
+| `test_demo_and_notifications.py` | Demo mode, email and SMS delivery, report routing |
+| `test_deployment.py` | Database migrations, startup behavior, CORS |
 
-If the same task appears in multiple FRs, reuse the same function instead of creating duplicate functions.
-
-For example, FR 01, FR 05, FR 08, and FR 23 can use:
+**Frontend** unit tests, lint, and build:
 
 ```
-def get_owner
+cd frontend
+npm test
+npm run lint
+npm run build
+```
+
+**End-to-end** browser tests (Playwright with Microsoft Edge) run against an
+isolated stack on the test database:
+
+```
+# terminal 1 (backend)
+$env:POSTGRES_DB="reachme_test"; $env:PUBLIC_APP_URL="http://localhost:5174"
+python -m uvicorn app.main:app --port 8001
+# terminal 2 (frontend)
+npm run build
+$env:REACHME_API_PROXY_TARGET="http://127.0.0.1:8001"; npx vite preview --port 5174
+# terminal 3 (frontend)
+npm run test:e2e
+```
+
+Manual test cases TC-01 – TC-19 are documented in *ReachMe Test Cases – Group 12*.
+
+## Deployment
+
+| Part | Service | Notes |
+| --- | --- | --- |
+| Database | Supabase Free | Use the **Session pooler** connection string with `?sslmode=require` |
+| Backend | Render Free web service | Defined in `render.yaml`; root directory `backend`; health check `/api/health` |
+| Frontend | Vercel Hobby | Root directory `frontend`; `vercel.json` sends every path to the React app |
+
+Render runs `python -m app.migrate` before starting the API, and the API
+applies the same migrations on startup. Set `PUBLIC_APP_URL` and
+`CORS_ORIGINS` to the Vercel address, and `VITE_API_BASE_URL` in Vercel to the
+Render address. Secrets (`DATABASE_URL`, `EMAIL_API_KEY`, `TWILIO_*`) are
+entered only in the Render dashboard.
+
+## Security and Privacy
+
+- Reporters never receive the owner's name, phone, email, or internal IDs
+- Passwords are hashed with scrypt; sessions use HTTP-only cookies that expire after 14 days
+- Every owner endpoint verifies that the record belongs to the logged-in owner
+- QR codes are random tokens; replacing a code deactivates the old one
+- Requests that change data are rejected from unknown origins
+- Private API responses are never cached (`Cache-Control: no-store`)
+
+## Known Limitations
+
+- **SMS on a Twilio trial account:** trial accounts only send to verified
+  numbers and only accept Twilio's predefined templates, so owners receive a
+  generic Twilio alert instead of ReachMe's message. Upgrading the Twilio
+  account and removing `TWILIO_TRIAL_TEMPLATE` enables ReachMe's own text.
+- **Email with Resend's test sender** (`onboarding@resend.dev`) can only
+  deliver to the Resend account owner's address until a domain is verified.
+- **Password reset** by email or text is not implemented yet.
+- **Report rate limiting** (A3) is limited to duplicate-submission protection;
+  there is no per-QR-code limit on report volume yet.
