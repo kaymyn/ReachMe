@@ -214,6 +214,18 @@ with one demo vehicle, so the owner screens open without logging in. The demo
 owner is created automatically and has no password. A real logged-in session
 always takes precedence, and reporter pages work the same in every mode.
 
+On the live app:
+
+- **Try the demo:** open https://reachme-ten.vercel.app; the demo dashboard
+  opens with no login.
+- **Create your own account:** in the demo, go to **Settings → Log Out**, then
+  choose **Create an Account** on the login page.
+- **Return to the demo:** log out of your account, then reload the page.
+
+The frontend and API are on different domains, so a real login uses a
+cross-site cookie. Browsers that block these by default (such as Safari) may
+keep showing the demo; use Chrome or Edge.
+
 Demo email alerts always go to `DEMO_OWNER_EMAIL`. Because anyone can open the
 deployed demo, do not store real personal data on the demo owner beyond an
 inbox and phone you use for test alerts.
