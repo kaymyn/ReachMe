@@ -36,7 +36,7 @@ services:
       - key: RUN_MIGRATIONS_ON_STARTUP
         value: "true"
       - key: DEMO_MODE
-        value: "true"
+        value: "false"
       - key: DEMO_OWNER_EMAIL
         sync: false
       - key: DEMO_OWNER_PHONE
