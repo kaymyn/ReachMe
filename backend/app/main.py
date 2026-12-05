@@ -30,8 +30,10 @@ from app.functions.qr_codes import (
 )
 from app.functions.reporter import (
     QrUnavailableError,
+    ReportRateLimitedError,
     ReportSubmission,
     get_public_qr_info,
+    report_limit_settings,
     submit_report,
 )
 from app.functions.vehicle_owner import (
@@ -140,6 +142,16 @@ def qr_unavailable_handler(request: Request, error: QrUnavailableError):
     return JSONResponse(
         status_code=status_code,
         content={"detail": str(error), "code": f"qr_{error.status}"},
+    )
+
+
+@app.exception_handler(ReportRateLimitedError)
+def report_rate_limited_handler(request: Request, error: ReportRateLimitedError):
+    _, window_minutes = report_limit_settings()
+    return JSONResponse(
+        status_code=429,
+        content={"detail": str(error), "code": "report_rate_limited"},
+        headers={"Retry-After": str(window_minutes * 60)},
     )
 
 

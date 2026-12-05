@@ -181,3 +181,61 @@ def test_public_qr_includes_vehicle_appearance(client, owner_factory):
     body = client.get(f"/api/qr/{owner['qr']['qrCode']}").json()
     assert (body["bodyType"], body["color"]) == ("SUV", "Red")
     assert_no_private_data(body, owner["owner"])
+
+
+# A3 - spam limit: reports per QR code within a time window
+def _report(client, token, submission_id=None):
+    body = {"qrCode": token, "category": "Other"}
+    if submission_id:
+        body["submissionID"] = submission_id
+    return client.post("/api/reports", json=body)
+
+
+def test_report_rate_limit_per_qr_code(client, owner_factory, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_PER_QR", "3")
+    monkeypatch.setenv("REPORT_LIMIT_WINDOW_MINUTES", "10")
+    owner = owner_factory()
+    other = owner_factory()
+    token = owner["qr"]["qrCode"]
+
+    for i in range(3):
+        assert _report(client, token, f"limit-test-{i}").status_code == 201
+
+    blocked = _report(client, token, "limit-test-3")
+    assert blocked.status_code == 429
+    assert blocked.json()["code"] == "report_rate_limited"
+    assert blocked.headers["Retry-After"] == "600"
+
+    # a retried submit of an accepted report is still recognised, not blocked
+    retry = _report(client, token, "limit-test-0")
+    assert retry.status_code == 201 and retry.json()["duplicate"] is True
+
+    # other vehicles are not affected
+    assert _report(client, other["qr"]["qrCode"]).status_code == 201
+
+    history = owner["client"].get(f"/api/vehicles/{owner['vehicle']['vehicleID']}/reports").json()
+    assert len(history["reports"]) == 3
+
+
+def test_report_rate_limit_window_expires(client, owner_factory, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_PER_QR", "1")
+    owner = owner_factory()
+    token = owner["qr"]["qrCode"]
+    assert _report(client, token).status_code == 201
+    assert _report(client, token).status_code == 429
+
+    # move the earlier report outside the window
+    with get_connection() as connection, connection.cursor() as cursor:
+        cursor.execute("UPDATE reports SET created_at = created_at - INTERVAL '11 minutes';")
+        connection.commit()
+    assert _report(client, token).status_code == 201
+
+
+def test_report_rate_limit_defaults(monkeypatch):
+    from app.functions.reporter import report_limit_settings
+
+    monkeypatch.delenv("REPORT_LIMIT_PER_QR", raising=False)
+    monkeypatch.delenv("REPORT_LIMIT_WINDOW_MINUTES", raising=False)
+    assert report_limit_settings() == (5, 10)
+    monkeypatch.setenv("REPORT_LIMIT_PER_QR", "not-a-number")
+    assert report_limit_settings() == (5, 10)
