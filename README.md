@@ -8,7 +8,7 @@ email or SMS and can review every report in a dashboard.
 
 **Group 12:** Kaymyn, Geet, Yoselynn
 
-**Live app:** https://reachme-ten.vercel.app (runs in demo mode, see [Demo Mode](#demo-mode))
+**Live app:** https://reachme-ten.vercel.app (create an account to register a vehicle and get its QR code)
 
 ## Contents
 
@@ -18,7 +18,6 @@ email or SMS and can review every report in a dashboard.
 - [Local Setup](#local-setup)
 - [Configuration](#configuration)
 - [Notifications](#notifications)
-- [Demo Mode](#demo-mode)
 - [Testing](#testing)
 - [Deployment](#deployment)
 - [Security and Privacy](#security-and-privacy)
@@ -70,7 +69,6 @@ ReachMe/
 │   ├── app/
 │   │   ├── functions/
 │   │   │   ├── common.py          sessions, passwords, validation, ownership checks
-│   │   │   ├── demo_mode.py       demo owner and vehicle
 │   │   │   ├── qr_codes.py        QR tokens, lookup, PNG image, replace/deactivate
 │   │   │   ├── reporter.py        public QR info and report submission
 │   │   │   ├── system_admin.py    QR generation, abuse limits, and record keeping
@@ -174,7 +172,6 @@ Never commit real keys, tokens, or passwords.
 | `COOKIE_SECURE`, `COOKIE_SAMESITE` | `true` / `none` when the frontend and API are on different HTTPS sites |
 | `RUN_MIGRATIONS_ON_STARTUP` | Apply migrations when the API starts (default `true`) |
 | `REPORT_LIMIT_PER_QR`, `REPORT_LIMIT_WINDOW_MINUTES` | Spam limit: reports allowed per QR code per window (default `5` per `10` minutes) |
-| `DEMO_MODE`, `DEMO_OWNER_EMAIL`, `DEMO_OWNER_PHONE` | See [Demo Mode](#demo-mode) |
 | `EMAIL_*`, `SMS_*`, `TWILIO_*` | See [Notifications](#notifications) |
 
 Frontend (`frontend/.env.local`, optional): `VITE_API_BASE_URL` (empty = same
@@ -207,29 +204,6 @@ Each SMS attempt writes one log line with only the provider, dry-run status,
 country code and last four digits of the number, HTTP status, and provider
 error code. Keys, tokens, message text, and full phone numbers are never logged.
 
-## Demo Mode
-
-With `DEMO_MODE=true`, visitors without a session act as a single demo owner
-with one demo vehicle, so the owner screens open without logging in. The demo
-owner is created automatically and has no password. A real logged-in session
-always takes precedence, and reporter pages work the same in every mode.
-
-On the live app:
-
-- **Try the demo:** open https://reachme-ten.vercel.app; the demo dashboard
-  opens with no login.
-- **Create your own account:** in the demo, go to **Settings → Log Out**, then
-  choose **Create an Account** on the login page.
-- **Return to the demo:** log out of your account, then reload the page.
-
-The frontend and API are on different domains, so a real login uses a
-cross-site cookie. Browsers that block these by default (such as Safari) may
-keep showing the demo; use Chrome or Edge.
-
-Demo email alerts always go to `DEMO_OWNER_EMAIL`. Because anyone can open the
-deployed demo, do not store real personal data on the demo owner beyond an
-inbox and phone you use for test alerts.
-
 ## Testing
 
 **Backend** (81 automated tests; uses a separate `reachme_test` database and
@@ -246,7 +220,7 @@ python -m pytest
 | --- | --- |
 | `test_reporter.py` | QR lookup, report submission, validation, privacy |
 | `test_owner.py` | Accounts, login, vehicles, QR codes, preferences, consent, deactivation |
-| `test_demo_and_notifications.py` | Demo mode, email and SMS delivery, report routing |
+| `test_demo_and_notifications.py` | Email and SMS delivery, report routing |
 | `test_deployment.py` | Database migrations, startup behavior, CORS |
 
 **Frontend** unit tests, lint, and build:
@@ -307,3 +281,6 @@ entered only in the Render dashboard.
 - **Email with Resend's test sender** (`onboarding@resend.dev`) delivers only
   to the Resend account owner's address; verify a sending domain to email any
   owner.
+- **Browser cookies:** the frontend and API are hosted on different domains,
+  so owner login uses a cross-site cookie. Browsers that block these by
+  default (such as Safari) may not keep you logged in; use Chrome or Edge.
