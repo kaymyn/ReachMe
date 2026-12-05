@@ -169,7 +169,7 @@ Never commit real keys, tokens, or passwords.
 | `PUBLIC_APP_URL` | Address printed QR codes open |
 | `CORS_ORIGINS` | Browser origins allowed to call the API |
 | `CORS_ORIGIN_REGEX` | Optional pattern for preview deployments |
-| `COOKIE_SECURE`, `COOKIE_SAMESITE` | `true` / `none` when the frontend and API are on different HTTPS sites |
+| `COOKIE_SECURE`, `COOKIE_SAMESITE` | Session cookie settings; use `COOKIE_SECURE=true` in production |
 | `RUN_MIGRATIONS_ON_STARTUP` | Apply migrations when the API starts (default `true`) |
 | `REPORT_LIMIT_PER_QR`, `REPORT_LIMIT_WINDOW_MINUTES` | Spam limit: reports allowed per QR code per window (default `5` per `10` minutes) |
 | `EMAIL_*`, `SMS_*`, `TWILIO_*` | See [Notifications](#notifications) |
@@ -258,8 +258,9 @@ Manual test cases TC-01 – TC-19 are documented in *ReachMe Test Cases – Grou
 
 Render runs `python -m app.migrate` before starting the API, and the API
 applies the same migrations on startup. Set `PUBLIC_APP_URL` and
-`CORS_ORIGINS` to the Vercel address, and `VITE_API_BASE_URL` in Vercel to the
-Render address. Secrets (`DATABASE_URL`, `EMAIL_API_KEY`, `TWILIO_*`) are
+`CORS_ORIGINS` to the Vercel address. `frontend/vercel.json` forwards `/api/*`
+on the Vercel site to the Render API, so the browser only talks to one domain
+and the owner's login cookie is a normal first-party cookie. Secrets (`DATABASE_URL`, `EMAIL_API_KEY`, `TWILIO_*`) are
 entered only in the Render dashboard.
 
 ## Security and Privacy
@@ -281,6 +282,3 @@ entered only in the Render dashboard.
 - **Email with Resend's test sender** (`onboarding@resend.dev`) delivers only
   to the Resend account owner's address; verify a sending domain to email any
   owner.
-- **Browser cookies:** the frontend and API are hosted on different domains,
-  so owner login uses a cross-site cookie. Browsers that block these by
-  default (such as Safari) may not keep you logged in; use Chrome or Edge.
