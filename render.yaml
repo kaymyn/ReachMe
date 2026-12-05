@@ -57,3 +57,14 @@ services:
         value: twilio
       - key: SMS_DRY_RUN
         value: "true"
+      # Twilio credentials: entered in the Render dashboard, never committed
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false
+      # Twilio TRIAL accounts only accept a template name as the message body
+      # (custom text fails with 572006). Remove after upgrading Twilio.
+      - key: TWILIO_TRIAL_TEMPLATE
+        value: sms_account_alerts
