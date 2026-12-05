@@ -10,7 +10,16 @@ from app.notifications.config import http_timeout_seconds
 
 
 class ProviderError(Exception):
-    """A provider rejected the request or could not be reached."""
+    """A provider rejected the request or could not be reached.
+
+    http_status / provider_code (e.g. Twilio's 572006) are kept separately so
+    they can be logged without the message text.
+    """
+
+    def __init__(self, message, *, http_status=None, provider_code=None):
+        super().__init__(message)
+        self.http_status = http_status
+        self.provider_code = provider_code
 
 
 def post(url: str, *, json_body=None, form_body=None, headers=None, basic_auth=None):
@@ -37,6 +46,12 @@ def post(url: str, *, json_body=None, form_body=None, headers=None, basic_auth=N
     except urllib.error.HTTPError as error:
         # keep the provider's explanation but never echo request headers (keys)
         body = error.read().decode("utf-8", errors="replace")[:300]
-        raise ProviderError(f"HTTP {error.code}: {body}") from None
+        try:
+            provider_code = json.loads(body).get("code")
+        except (ValueError, AttributeError):
+            provider_code = None
+        raise ProviderError(
+            f"HTTP {error.code}: {body}", http_status=error.code, provider_code=provider_code
+        ) from None
     except (urllib.error.URLError, TimeoutError, ValueError) as error:
         raise ProviderError(f"Request failed: {error}") from None

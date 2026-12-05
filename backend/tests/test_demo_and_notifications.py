@@ -372,3 +372,95 @@ def test_demo_email_never_taken_from_a_registered_owner(owner_factory, monkeypat
     assert owner["emailAddress"] == "first@example.com"
     session = real["client"].get("/api/auth/session").json()["owner"]
     assert session["emailAddress"] == "shared@example.com"
+
+
+# ---------------------------------------------------------------------------
+# twilio trial accounts and safe sms diagnostics
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def live_twilio(monkeypatch):
+    monkeypatch.setenv("SMS_DRY_RUN", "false")
+    monkeypatch.setenv("TWILIO_ACCOUNT_SID", "AC123")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "secret-token")
+    monkeypatch.setenv("TWILIO_FROM_NUMBER", "+17372324091")
+
+
+def _sms_log_lines(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "reachme.notifications.sms"]
+
+
+def test_sms_trial_template_replaces_custom_body(
+    client, owner_factory, captured_posts, monkeypatch, live_twilio, caplog
+):
+    monkeypatch.setenv("TWILIO_TRIAL_TEMPLATE", "sms_account_alerts")
+    owner = owner_factory(phone="6505556972")
+    enable_sms(owner)
+    caplog.set_level("INFO", logger="reachme.notifications.sms")
+    client.post("/api/reports", json={"qrCode": owner["qr"]["qrCode"], "category": "Lights"})
+
+    [call] = captured_posts
+    assert call["form_body"] == {
+        "To": "+16505556972", "From": "+17372324091", "Body": "sms_account_alerts",
+    }
+    assert notification_rows()[0][2:5] == ("sent", "twilio", "SM123")
+    [line] = _sms_log_lines(caplog)
+    assert "provider=twilio" in line and "dry_run=False" in line
+    assert "to=+1 ***6972" in line and "outcome=sent" in line and "http_status=201" in line
+    assert "6505556972" not in line and "secret-token" not in line and "AC123" not in line
+
+
+def test_sms_without_template_keeps_reachme_text(
+    client, owner_factory, captured_posts, monkeypatch, live_twilio
+):
+    monkeypatch.delenv("TWILIO_TRIAL_TEMPLATE", raising=False)
+    owner = owner_factory(phone="6505556972")
+    enable_sms(owner)
+    client.post("/api/reports", json={"qrCode": owner["qr"]["qrCode"], "category": "Lights"})
+    assert captured_posts[0]["form_body"]["Body"].startswith("ReachMe: new Lights report")
+
+
+@pytest.mark.parametrize("http_status,code,message", [
+    (422, 572002, "No Twilio trial phone number is assigned for messaging to this destination number."),
+    (400, 572006, "Invalid template name. Trial accounts can only use predefined SMS templates."),
+    (400, 21211, "The 'To' number +16505556972 is not a valid phone number."),
+])
+def test_sms_twilio_failure_logs_only_safe_fields(
+    client, owner_factory, monkeypatch, live_twilio, caplog, http_status, code, message
+):
+    def rejecting_post(url, **kwargs):
+        raise notify_http.ProviderError(
+            f'HTTP {http_status}: {{"code":{code},"message":"{message}"}}',
+            http_status=http_status, provider_code=code,
+        )
+
+    monkeypatch.setattr(notify_http, "post", rejecting_post)
+    owner = owner_factory(phone="6505556972")
+    enable_sms(owner)
+    caplog.set_level("INFO", logger="reachme.notifications.sms")
+    r = client.post("/api/reports", json={"qrCode": owner["qr"]["qrCode"], "category": "Other"})
+    assert r.status_code == 201
+
+    [line] = _sms_log_lines(caplog)
+    assert f"http_status={http_status}" in line and f"provider_code={code}" in line
+    assert "to=+1 ***6972" in line and "outcome=failed" in line
+    assert "6505556972" not in line and message not in line and "secret-token" not in line
+    row = notification_rows()[0]
+    assert row[2] == "failed" and str(code) in row[5]
+    assert "6505556972" not in row[5]
+
+
+def test_http_error_keeps_status_and_provider_code(monkeypatch):
+    import io
+    import urllib.error
+
+    def fake_urlopen(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url, 400, "Bad Request", {},
+            io.BytesIO(b'{"code":572006,"message":"Invalid template name."}'),
+        )
+
+    monkeypatch.setattr(notify_http.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(notify_http.ProviderError) as raised:
+        notify_http.post("https://api.twilio.com/x", form_body={"To": "+1"})
+    assert raised.value.http_status == 400 and raised.value.provider_code == 572006

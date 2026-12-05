@@ -35,6 +35,9 @@ def email_settings():
 # SMS_PROVIDER: twilio
 # TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER
 # SMS_DRY_RUN: true by default; real texts are sent only when explicitly false
+# TWILIO_TRIAL_TEMPLATE: set on a Twilio TRIAL account only. Trials reject custom
+#   message text (error 572006) and accept just a Twilio template name as the
+#   body, e.g. sms_account_alerts. Leave empty on an upgraded account.
 def sms_settings():
     return {
         "provider": _text("SMS_PROVIDER", "twilio").lower(),
@@ -43,6 +46,7 @@ def sms_settings():
         "from_number": _text("TWILIO_FROM_NUMBER"),
         "default_country_code": _text("SMS_DEFAULT_COUNTRY_CODE", "1"),
         "dry_run": _flag("SMS_DRY_RUN", True),
+        "trial_template": _text("TWILIO_TRIAL_TEMPLATE"),
     }
 
 
