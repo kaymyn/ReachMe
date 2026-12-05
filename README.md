@@ -13,7 +13,6 @@ email or SMS and can review every report in a dashboard.
 ## Contents
 
 - [Features](#features)
-- [Requirements Traceability](#requirements-traceability)
 - [Architecture](#architecture)
 - [Project Structure](#project-structure)
 - [Local Setup](#local-setup)
@@ -23,7 +22,7 @@ email or SMS and can review every report in a dashboard.
 - [Testing](#testing)
 - [Deployment](#deployment)
 - [Security and Privacy](#security-and-privacy)
-- [Known Limitations](#known-limitations)
+- [Notes](#notes)
 
 ## Features
 
@@ -49,47 +48,6 @@ email or SMS and can review every report in a dashboard.
 - Each alert is stored with its result: `sent`, `failed`, or `dry_run`
 - Reports are saved before alerts are sent, so a provider outage never loses a report
 
-## Requirements Traceability
-
-The requirements come from the team's **User Stories** document. Each story
-is given a short ID (R = Incident Reporter, O = Car Owner, A = System
-Administrator) that is also used in the code comments. The **FR** column lists
-the Functional Requirement numbers annotated in the source code; **TC** refers
-to the manual test cases in *ReachMe Test Cases – Group 12*.
-
-### Incident Reporter
-
-| ID | User story | Implementation | FR | Verified by | Status |
-| --- | --- | --- | --- | --- | --- |
-| R1 | Scan a vehicle's QR code to report an issue to the owner | `qr_codes.get_qr_status`, `reporter.get_public_qr_info`; `GET /api/qr/{qrCode}`; page `/report/:qrCode` | 37–39 | TC-11; `test_valid_qr_resolves_to_correct_vehicle`, `test_replaced_and_inactive_qr_are_410` | Done |
-| R2 | Select an issue category | `reporter.ReportSubmission` (Hit-and-Run, Blocked Car, Break-In, Lights, Other, Self-Reported Damage); `frontend/src/lib/categories.js` | 40–53 | TC-12 – TC-17; `test_category_validation` | Done |
-| R3 | Add more details about the issue | `details` field (optional, max 2,000 characters); page `/report/:qrCode/details` | 40–53 | TC-12 – TC-18; `test_report_with_optional_contact_and_details`, `test_details_length_limit` | Done |
-| R4 | Optionally provide contact information | `reporterContact` (optional); required with name for self-reported damage; page `/report/:qrCode/insurance` | 40–53 | TC-17, TC-19; `test_anonymous_report_without_contact`, `test_self_reported_damage_requires_name_and_contact` | Done |
-| R5 | Submit without exposing the owner's contact details | `reporter.submit_report` returns an opaque reference only; public responses never include owner data | 48–53 | `test_public_qr_response_has_no_private_owner_data`, `test_demo_mode_reporter_stays_anonymous_and_private` | Done |
-
-### Car Owner
-
-| ID | User story | Implementation | FR | Verified by | Status |
-| --- | --- | --- | --- | --- | --- |
-| O1 | Register a phone number and get a personal QR code | `vehicle_owner.register_owner`, `login_owner`, `register_vehicle`; `POST /api/owners/register`, `POST /api/auth/login`, `POST /api/vehicles` | 12–15 | TC-01 – TC-04, TC-08; `test_login_wrong_password_and_lockout` | Done |
-| O2 | Choose SMS or email notifications | `vehicle_owner.set_notification_preference`, `update_account`; `POST /api/owners/{id}/notification-preferences`, `PATCH /api/owners/me` | 16–19 | TC-05, TC-06, TC-10 | Done |
-| O3 | Consent to possible SMS charges before SMS is enabled | `vehicle_owner.save_sms_consent` (append-only `consent_records`); SMS cannot be selected without consent | 20–22 | TC-07; `test_sms_requires_consent_before_activation`, `test_changing_phone_requires_new_sms_consent` | Done |
-| O4 | Receive notifications about reports | `reporter.queue_owner_notification`, `notifications.deliver_notification` (Resend/Brevo email, Twilio SMS) | 48–53 | `test_email_sent_through_resend_api`, `test_sms_trial_template_replaces_custom_body` | Done (SMS: see [Known Limitations](#known-limitations)) |
-| O5 | View report details | `vehicle_owner.get_report_details`, `mark_report_viewed`; `GET /api/reports/{id}` | — | TC-09 | Done |
-| O6 | View report history | `vehicle_owner.get_vehicle_report_history` with category, month, and status filters; `GET /api/vehicles/{id}/reports` | 31–33 | `test_reports_go_to_the_scanned_vehicle_only` | Done |
-| O7 | Deactivate the account | `vehicle_owner.deactivate_account`; `POST /api/owners/me/deactivate` | — | `test_deactivate_account` | Done |
-
-### System Administrator
-
-| ID | User story | Implementation | FR | Verified by | Status |
-| --- | --- | --- | --- | --- | --- |
-| A1 | Generate a unique QR code for each registered vehicle | `qr_codes.generate_qr_code` (random 128-bit token), `create_vehicle_qr`, `replace_vehicle_qr` | 01–03 | TC-08; `test_qr_url_is_public_app_url_with_random_token` | Done |
-| A2 | Prevent unauthorized users from claiming QR codes | QR codes are created only for the logged-in owner's vehicle; every owner endpoint checks ownership (`common.require_owner`) | — | `test_owner_cannot_access_another_owners_vehicle` | Done |
-| A3 | Limit spam and abusive reports | At most 5 reports per QR code every 10 minutes (`reporter._check_report_rate_limit`, HTTP 429); login throttling (5 failures → lockout); duplicate-submission protection; field length limits; inactive/replaced codes rejected | — | `test_report_rate_limit_per_qr_code`, `test_login_wrong_password_and_lockout`, `test_duplicate_submission_id_creates_one_report` | Done |
-| A4 | Store report and notification records | `reports` and `notifications` tables, including provider, status, and error for each alert | 48–53 | `test_email_provider_failure_keeps_report_and_records_failure` | Done |
-
-FR numbers without an annotation in the code are shown as "—".
-
 ## Architecture
 
 | Layer | Technology | Hosting |
@@ -114,9 +72,9 @@ ReachMe/
 │   │   │   ├── common.py          sessions, passwords, validation, ownership checks
 │   │   │   ├── demo_mode.py       demo owner and vehicle
 │   │   │   ├── qr_codes.py        QR tokens, lookup, PNG image, replace/deactivate
-│   │   │   ├── reporter.py        public QR info and report submission (R1–R5)
-│   │   │   ├── system_admin.py    where the A1–A4 requirements are enforced
-│   │   │   └── vehicle_owner.py   accounts, vehicles, reports, preferences (O1–O7)
+│   │   │   ├── reporter.py        public QR info and report submission
+│   │   │   ├── system_admin.py    QR generation, abuse limits, and record keeping
+│   │   │   └── vehicle_owner.py   accounts, vehicles, reports, preferences
 │   │   ├── notifications/         email and SMS delivery
 │   │   ├── database.py            database connection
 │   │   ├── migrate.py             applies database/migrations
@@ -143,7 +101,7 @@ ReachMe/
 
 ## Local Setup
 
-Requirements: Git, Python 3.12, Node.js 20+, and Docker Desktop (running).
+Prerequisites: Git, Python 3.12, Node.js 20+, and Docker Desktop (running).
 Commands below are for Windows PowerShell.
 
 1. **Clone the project**
@@ -328,12 +286,12 @@ entered only in the Render dashboard.
 - Each QR code accepts a limited number of reports per time window, to stop spam
 - Private API responses are never cached (`Cache-Control: no-store`)
 
-## Known Limitations
+## Notes
 
 - **SMS on a Twilio trial account:** trial accounts only send to verified
   numbers and only accept Twilio's predefined templates, so owners receive a
-  generic Twilio alert instead of ReachMe's message. Upgrading the Twilio
-  account and removing `TWILIO_TRIAL_TEMPLATE` enables ReachMe's own text.
-- **Email with Resend's test sender** (`onboarding@resend.dev`) can only
-  deliver to the Resend account owner's address until a domain is verified.
-- **Password reset** by email or text is not implemented yet.
+  generic Twilio alert. With a paid Twilio account, remove
+  `TWILIO_TRIAL_TEMPLATE` and ReachMe sends its own message.
+- **Email with Resend's test sender** (`onboarding@resend.dev`) delivers only
+  to the Resend account owner's address; verify a sending domain to email any
+  owner.

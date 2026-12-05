@@ -26,4 +26,4 @@ Optional `frontend/.env.local` (see `.env.example`):
 
 `VITE_*` values are bundled into the browser code, so never put secrets in them.
 
-See the [main README](../README.md) for setup, deployment, and requirements traceability.
+See the [main README](../README.md) for setup, testing, and deployment.
