@@ -1,8 +1,8 @@
 // Public reporter flow: /report/:qrCode
 //   index      -> choose an issue (Figma "ReachMe · Home")
 //   damage     -> who committed the damage? (Figma "ReachMe · Damage")
-//   details    -> additional information + optional contact
-//   insurance  -> contact & insurance details (Damage -> Myself)
+//   insurance  -> contact & insurance details (Damage -> Myself), then details
+//   details    -> additional information (+ optional contact), submits the report
 //   thanks     -> thank-you (only after the backend confirms)
 // No account is needed; the reporter stays anonymous unless they add contact info.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -262,7 +262,7 @@ function useSubmitReport({ beforeLeave } = {}) {
   return { ...state, submit }
 }
 
-function SubmitButton({ label, submitting }) {
+function SubmitButton({ label, submitting, disabled = false }) {
   return (
     <RowAction
       type="submit"
@@ -272,6 +272,7 @@ function SubmitButton({ label, submitting }) {
       icon={speechBubble}
       label={submitting ? 'Sending…' : label}
       busy={submitting}
+      disabled={disabled}
       className="row-action--submit"
     />
   )
@@ -289,16 +290,27 @@ export function AdditionalInformation() {
   const { submitting, error, fieldErrors, submit } = useSubmitReport({ beforeLeave: driveOff })
   useTitle('Additional Information')
 
-  if (!draft.category || draft.category === DAMAGE_CATEGORIES.self) {
-    return <Navigate to=".." relative="path" replace />
+  const selfReported = draft.category === DAMAGE_CATEGORIES.self
+  if (!draft.category) return <Navigate to=".." relative="path" replace />
+  // self-reported damage reaches this page only after the insurance step
+  if (selfReported && !insuranceComplete(draft)) {
+    return <Navigate to="../insurance" relative="path" replace />
   }
 
   const onSubmit = (event) => {
     event.preventDefault()
-    submit({
-      details: draft.details.trim() || null,
-      reporterContact: draft.reporterContact.trim() || null,
-    })
+    submit(selfReported
+      ? {
+        details: draft.details.trim() || null,
+        reporterName: draft.reporterName.trim(),
+        reporterContact: draft.reporterContact.trim(),
+        insuranceCompany: draft.insuranceCompany.trim() || null,
+        policyNumber: draft.policyNumber.trim() || null,
+      }
+      : {
+        details: draft.details.trim() || null,
+        reporterContact: draft.reporterContact.trim() || null,
+      })
   }
 
   return (
@@ -317,17 +329,19 @@ export function AdditionalInformation() {
             maxLength={2000}
             error={fieldErrors.details}
           />
-          <Field
-            labelSize="reporter"
-            label="Your contact · Optional"
-            placeholder="Phone number or email"
-            hint="Leave blank to stay anonymous. Only the owner can see this."
-            value={draft.reporterContact}
-            onChange={(reporterContact) => setDraft({ reporterContact })}
-            autoComplete="email"
-            maxLength={255}
-            error={fieldErrors.reporterContact}
-          />
+          {!selfReported && (
+            <Field
+              labelSize="reporter"
+              label="Your contact · Optional"
+              placeholder="Phone number or email"
+              hint="Leave blank to stay anonymous. Only the owner can see this."
+              value={draft.reporterContact}
+              onChange={(reporterContact) => setDraft({ reporterContact })}
+              autoComplete="email"
+              maxLength={255}
+              error={fieldErrors.reporterContact}
+            />
+          )}
           <Alert>{error}</Alert>
           <SubmitButton label="Submit" submitting={submitting} />
         </form>
@@ -336,31 +350,25 @@ export function AdditionalInformation() {
   )
 }
 
-/** Damage -> Myself: contact & insurance details. */
+/** Name and contact are required before a self-reported damage report. */
+function insuranceComplete(draft) {
+  return Boolean(draft.reporterName.trim() && draft.reporterContact.trim())
+}
+
+/** Damage -> Myself: contact & insurance details, then Additional Information. */
 export function ContactInsurance() {
   const { draft, setDraft, vehicle } = useReportContext()
-  const { submitting, error, fieldErrors, submit } = useSubmitReport()
-  const [errors, setErrors] = useState({})
+  const navigate = useNavigate()
   useTitle('Contact & Insurance Details')
 
   if (draft.category !== DAMAGE_CATEGORIES.self) return <Navigate to=".." relative="path" replace />
 
+  const ready = insuranceComplete(draft)
   const onSubmit = (event) => {
     event.preventDefault()
-    const next = {}
-    if (!draft.reporterName.trim()) next.reporterName = 'Enter your full name.'
-    if (!draft.reporterContact.trim()) next.reporterContact = 'Enter a phone number or email.'
-    setErrors(next)
-    if (Object.keys(next).length) return
-    submit({
-      reporterName: draft.reporterName.trim(),
-      reporterContact: draft.reporterContact.trim(),
-      insuranceCompany: draft.insuranceCompany.trim() || null,
-      policyNumber: draft.policyNumber.trim() || null,
-    })
+    if (!ready) return
+    navigate('../details', { relative: 'path' })
   }
-
-  const fieldError = (name) => errors[name] ?? fieldErrors[name]
 
   return (
     <div className="screen">
@@ -370,22 +378,17 @@ export function ContactInsurance() {
         <form className="report-form report-form--tight" onSubmit={onSubmit} noValidate>
           <Field labelSize="reporter" label="Name" placeholder="Enter full name" required
             autoComplete="name" maxLength={100}
-            value={draft.reporterName} onChange={(reporterName) => setDraft({ reporterName })}
-            error={fieldError('reporterName')} />
+            value={draft.reporterName} onChange={(reporterName) => setDraft({ reporterName })} />
           <Field labelSize="reporter" label="Contact Information" placeholder="Phone number or email" required
             maxLength={255}
-            value={draft.reporterContact} onChange={(reporterContact) => setDraft({ reporterContact })}
-            error={fieldError('reporterContact')} />
+            value={draft.reporterContact} onChange={(reporterContact) => setDraft({ reporterContact })} />
           <Field labelSize="reporter" label="Insurance Company Name" placeholder="Enter company name"
             maxLength={100}
-            value={draft.insuranceCompany} onChange={(insuranceCompany) => setDraft({ insuranceCompany })}
-            error={fieldError('insuranceCompany')} />
+            value={draft.insuranceCompany} onChange={(insuranceCompany) => setDraft({ insuranceCompany })} />
           <Field labelSize="reporter" label="Policy Number" placeholder="Enter policy number"
             maxLength={60}
-            value={draft.policyNumber} onChange={(policyNumber) => setDraft({ policyNumber })}
-            error={fieldError('policyNumber')} />
-          <Alert>{error}</Alert>
-          <SubmitButton label="Send Insurance Details" submitting={submitting} />
+            value={draft.policyNumber} onChange={(policyNumber) => setDraft({ policyNumber })} />
+          <SubmitButton label="Send Insurance Details" submitting={false} disabled={!ready} />
         </form>
       </Content>
     </div>

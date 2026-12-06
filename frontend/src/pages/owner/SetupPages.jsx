@@ -205,7 +205,7 @@ export function NotificationPreferences() {
         </Guidance>
         <Alert>{formError}</Alert>
         <Button onClick={onSave} busy={busy}>
-          {method === 'SMS' && !owner.smsConsent ? 'Continue to SMS Consent' : 'Save Preferences'}
+          Save Preferences
         </Button>
         <p className="footnote">
           ReachMe records an alert for your chosen method with every new report. Text and email delivery
