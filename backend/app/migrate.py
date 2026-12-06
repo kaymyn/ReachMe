@@ -8,7 +8,8 @@
 #   - every migration file is additive and recorded in schema_migrations
 #   - an advisory lock makes concurrent runs wait instead of racing
 #   - everything runs in one transaction: a failure changes nothing
-# nothing here drops tables or deletes rows.
+# nothing here drops tables; the only rows ever deleted are the practice
+# test-case account removed by 005_remove_practice_test_case_account.sql.
 import logging
 
 from app.database import ROOT_DIR, get_connection
