@@ -79,7 +79,7 @@ def test_migrations_are_idempotent_and_keep_data(empty_database):
         assert cursor.execute(
             "SELECT COUNT(*) FROM owners WHERE email_address = 'jordan@example.com';"
         ).fetchone()[0] == 1
-        assert cursor.execute("SELECT COUNT(*) FROM schema_migrations;").fetchone()[0] == 4
+        assert cursor.execute("SELECT COUNT(*) FROM schema_migrations;").fetchone()[0] == 5
 
 
 def test_test_case_owner_can_log_in_and_has_new_reports(empty_database):
@@ -218,3 +218,42 @@ def test_state_changing_request_from_vercel_passes_origin_check(monkeypatch):
     r = TestClient(app_main.app, headers={"Origin": "https://evil.example"}).post(
         "/api/auth/login", json={"identifier": "nobody@example.com", "password": "x"})
     assert r.status_code == 403
+
+
+def _register_with_vehicle_and_report(client, name, phone, email):
+    response = client.post("/api/owners/register", json={
+        "name": name, "phoneNumber": phone, "emailAddress": email, "password": "ReachMe!Test123",
+    })
+    assert response.status_code == 201, response.text
+    vehicle = client.post("/api/vehicles", json={"vehicleName": f"{name} car"}).json()["vehicle"]
+    qr = client.get(f"/api/vehicles/{vehicle['vehicleID']}/qr").json()
+    assert client.post("/api/reports", json={"qrCode": qr["qrCode"], "category": "Lights"}).status_code == 201
+    client.post("/api/auth/logout")
+
+
+def test_practice_alex_account_is_removed_and_others_are_kept(empty_database):
+    apply_migrations(verbose=False)
+    client = TestClient(app_main.app)
+    _register_with_vehicle_and_report(client, "Alex Johnson", "6(060) 606-0606", "alex.johnson@example.com")
+    _register_with_vehicle_and_report(client, "Other Owner", "(415) 555-0199", "other@example.com")
+    with get_connection() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            "DELETE FROM schema_migrations WHERE filename = '005_remove_practice_test_case_account.sql';"
+        )
+        connection.commit()
+
+    assert apply_migrations(verbose=False) == ["005_remove_practice_test_case_account.sql"]
+
+    with get_connection() as connection, connection.cursor() as cursor:
+        names = {row[0] for row in cursor.execute("SELECT owner_name FROM owners;").fetchall()}
+        assert "Alex Johnson" not in names
+        assert {"Other Owner", "Jordan Lee"} <= names
+        assert cursor.execute("SELECT COUNT(*) FROM vehicles WHERE vehicle_name = 'Alex Johnson car';").fetchone()[0] == 0
+        assert cursor.execute("SELECT COUNT(*) FROM vehicles WHERE vehicle_name = 'Other Owner car';").fetchone()[0] == 1
+
+    # TC-02 can now be run again with the same details
+    response = client.post("/api/owners/register", json={
+        "name": "Alex Johnson", "phoneNumber": "6(060) 606-0606",
+        "emailAddress": "alex.johnson@example.com", "password": "ReachMe!Test123",
+    })
+    assert response.status_code == 201, response.text

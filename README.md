@@ -206,7 +206,7 @@ error code. Keys, tokens, message text, and full phone numbers are never logged.
 
 ## Testing
 
-**Backend** (83 automated tests; uses a separate `reachme_test` database and
+**Backend** (84 automated tests; uses a separate `reachme_test` database and
 never touches the main one):
 
 ```
