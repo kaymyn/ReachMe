@@ -39,10 +39,10 @@ def _int_setting(name: str, default: int):
 
 
 # A3 - limit spam: at most REPORT_LIMIT_PER_QR reports per vehicle within
-# REPORT_LIMIT_WINDOW_MINUTES (defaults: 5 per 10 minutes)
+# REPORT_LIMIT_WINDOW_MINUTES (defaults: 10 per 10 minutes)
 def report_limit_settings():
     return (
-        _int_setting("REPORT_LIMIT_PER_QR", 5),
+        _int_setting("REPORT_LIMIT_PER_QR", 10),
         _int_setting("REPORT_LIMIT_WINDOW_MINUTES", 10),
     )
 

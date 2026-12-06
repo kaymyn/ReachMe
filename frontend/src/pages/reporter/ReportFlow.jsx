@@ -297,20 +297,18 @@ export function AdditionalInformation() {
     return <Navigate to="../insurance" relative="path" replace />
   }
 
-  const hasDetails = draft.details.trim().length > 0
   const onSubmit = (event) => {
     event.preventDefault()
-    if (!hasDetails) return
     submit(selfReported
       ? {
-        details: draft.details.trim(),
+        details: draft.details.trim() || null,
         reporterName: draft.reporterName.trim(),
         reporterContact: draft.reporterContact.trim(),
         insuranceCompany: draft.insuranceCompany.trim() || null,
         policyNumber: draft.policyNumber.trim() || null,
       }
       : {
-        details: draft.details.trim(),
+        details: draft.details.trim() || null,
         reporterContact: draft.reporterContact.trim() || null,
       })
   }
@@ -345,7 +343,7 @@ export function AdditionalInformation() {
             />
           )}
           <Alert>{error}</Alert>
-          <SubmitButton label="Submit" submitting={submitting} disabled={!hasDetails} />
+          <SubmitButton label="Submit" submitting={submitting} />
         </form>
       </Content>
     </div>

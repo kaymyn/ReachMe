@@ -128,24 +128,32 @@ describe('reporter flow', () => {
     expect(bodies[1]).toMatchObject({ details: 'Window smashed', reporterContact: 'me@example.com' })
   })
 
-  it('requires name and contact when the reporter caused the damage', async () => {
+  it('requires name and contact when the reporter caused the damage, then asks for details', async () => {
     const user = userEvent.setup()
     const bodies = []
     mockApi((body) => { bodies.push(body); return json(201, { reportID: 3, category: body.category }) })
     renderFlow()
     await user.click(await screen.findByRole('button', { name: /Damage/ }))
     await user.click(await screen.findByRole('button', { name: /Myself/ }))
-    await user.click(await screen.findByRole('button', { name: 'Send Insurance Details' }))
-    expect(screen.getByText('Enter your full name.')).toBeInTheDocument()
-    expect(bodies).toHaveLength(0)
+    const send = await screen.findByRole('button', { name: 'Send Insurance Details' })
+    expect(send).toBeDisabled()
 
     await user.type(screen.getByLabelText('Name'), 'Sam Driver')
+    expect(send).toBeDisabled()
     await user.type(screen.getByLabelText('Contact Information'), '555-0100')
-    await user.click(screen.getByRole('button', { name: 'Send Insurance Details' }))
+    expect(send).toBeEnabled()
+    await user.click(send)
+    expect(bodies).toHaveLength(0)
+
+    // Additional Information comes next; the report is sent from there
+    expect(await screen.findByRole('heading', { name: 'Additional Information' })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Your contact/)).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Additional information/), 'Sorry I hit your car.')
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).toMatchObject({
       category: 'Self-Reported Damage', reporterName: 'Sam Driver', reporterContact: '555-0100',
-      insuranceCompany: null, policyNumber: null,
+      insuranceCompany: null, policyNumber: null, details: 'Sorry I hit your car.',
     })
   })
 

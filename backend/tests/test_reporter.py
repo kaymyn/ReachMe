@@ -236,6 +236,6 @@ def test_report_rate_limit_defaults(monkeypatch):
 
     monkeypatch.delenv("REPORT_LIMIT_PER_QR", raising=False)
     monkeypatch.delenv("REPORT_LIMIT_WINDOW_MINUTES", raising=False)
-    assert report_limit_settings() == (5, 10)
+    assert report_limit_settings() == (10, 10)
     monkeypatch.setenv("REPORT_LIMIT_PER_QR", "not-a-number")
-    assert report_limit_settings() == (5, 10)
+    assert report_limit_settings() == (10, 10)

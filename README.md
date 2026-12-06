@@ -171,7 +171,7 @@ Never commit real keys, tokens, or passwords.
 | `CORS_ORIGIN_REGEX` | Optional pattern for preview deployments |
 | `COOKIE_SECURE`, `COOKIE_SAMESITE` | Session cookie settings; use `COOKIE_SECURE=true` in production |
 | `RUN_MIGRATIONS_ON_STARTUP` | Apply migrations when the API starts (default `true`) |
-| `REPORT_LIMIT_PER_QR`, `REPORT_LIMIT_WINDOW_MINUTES` | Spam limit: reports allowed per QR code per window (default `5` per `10` minutes) |
+| `REPORT_LIMIT_PER_QR`, `REPORT_LIMIT_WINDOW_MINUTES` | Spam limit: reports allowed per QR code per window (default `10` per `10` minutes) |
 | `EMAIL_*`, `SMS_*`, `TWILIO_*` | See [Notifications](#notifications) |
 
 Frontend (`frontend/.env.local`, optional): `VITE_API_BASE_URL` (empty = same
@@ -206,7 +206,7 @@ error code. Keys, tokens, message text, and full phone numbers are never logged.
 
 ## Testing
 
-**Backend** (81 automated tests; uses a separate `reachme_test` database and
+**Backend** (83 automated tests; uses a separate `reachme_test` database and
 never touches the main one):
 
 ```

@@ -63,7 +63,7 @@ try {
   check(await page.getByRole('radio', { name: /Email/ }).isChecked(), 'Email is preselected when an email exists')
   await shot(page, 'o5-notifications')
   await page.getByText('SMS', { exact: true }).click()
-  await page.getByRole('button', { name: 'Continue to SMS Consent' }).click()
+  await page.getByRole('button', { name: 'Save Preferences' }).click()
 
   await page.getByRole('heading', { name: 'Enable SMS alerts?' }).waitFor()
   check(await page.getByRole('button', { name: 'Agree and Enable SMS' }).isDisabled(), 'SMS enable is disabled until consent is checked')
