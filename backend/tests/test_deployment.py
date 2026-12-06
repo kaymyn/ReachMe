@@ -72,8 +72,43 @@ def test_migrations_are_idempotent_and_keep_data(empty_database):
     assert apply_migrations(verbose=False) == []
     assert apply_migrations(verbose=False) == []
     with get_connection() as connection, connection.cursor() as cursor:
-        assert cursor.execute("SELECT email_address FROM owners;").fetchall() == [("keep@example.com",)]
-        assert cursor.execute("SELECT COUNT(*) FROM schema_migrations;").fetchone()[0] == 3
+        assert cursor.execute(
+            "SELECT email_address FROM owners WHERE email_address = 'keep@example.com';"
+        ).fetchall() == [("keep@example.com",)]
+        # 004 adds the test-case owner exactly once
+        assert cursor.execute(
+            "SELECT COUNT(*) FROM owners WHERE email_address = 'jordan@example.com';"
+        ).fetchone()[0] == 1
+        assert cursor.execute("SELECT COUNT(*) FROM schema_migrations;").fetchone()[0] == 4
+
+
+def test_test_case_owner_can_log_in_and_has_new_reports(empty_database):
+    apply_migrations(verbose=False)
+    client = TestClient(app_main.app)
+    response = client.post(
+        "/api/auth/login", json={"identifier": "Jordan@example.com", "password": "ReachMe!Test123"}
+    )
+    assert response.status_code == 200, response.text
+    owner = response.json()["owner"]
+    assert owner["name"] == "Jordan Lee"
+    assert len(owner["vehicles"]) == 1
+    vehicle_id = owner["vehicles"][0]["vehicleID"]
+    reports = client.get(f"/api/vehicles/{vehicle_id}/reports").json()["reports"]
+    assert sum(report["status"] == "new" for report in reports) == 2
+    assert client.get(f"/api/vehicles/{vehicle_id}/qr").status_code == 200
+
+
+def test_test_case_owner_migration_never_touches_an_existing_account(empty_database):
+    apply_migrations(verbose=False)
+    with get_connection() as connection, connection.cursor() as cursor:
+        cursor.execute("DELETE FROM schema_migrations WHERE filename = '004_test_case_owner.sql';")
+        cursor.execute("UPDATE owners SET owner_name = 'Changed' WHERE email_address = 'jordan@example.com';")
+        connection.commit()
+    assert apply_migrations(verbose=False) == ["004_test_case_owner.sql"]
+    with get_connection() as connection, connection.cursor() as cursor:
+        assert cursor.execute(
+            "SELECT owner_name FROM owners WHERE email_address = 'jordan@example.com';"
+        ).fetchall() == [("Changed",)]
 
 
 def test_migrations_on_existing_database_change_nothing():
