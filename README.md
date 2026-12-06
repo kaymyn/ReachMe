@@ -246,7 +246,10 @@ $env:REACHME_API_PROXY_TARGET="http://127.0.0.1:8001"; npx vite preview --port 5
 npm run test:e2e
 ```
 
-Manual test cases TC-01 – TC-19 are documented in *ReachMe Test Cases – Group 12*.
+The manual test cases in *ReachMe Test Cases – Group 12* are also automated,
+step by step, in `frontend/e2e/test-cases.e2e.mjs`. Run it on a freshly
+migrated database (so Jordan's account exists and Alex Johnson does not):
+`node e2e/test-cases.e2e.mjs`.
 
 ## Deployment
 
